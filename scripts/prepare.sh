@@ -22,6 +22,13 @@ if [ ! -f game/default.xbe ]; then
   fi
 fi
 [ -f game/default.xbe ] || { echo "no default.xbe found: is that the game's disc?"; exit 1; }
+XBE_HASH=$($PY -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' game/default.xbe)
+XBE_VERSION=$(grep -v '^#' runtime/data/supported_xbe.sha256 | awk -v h="$XBE_HASH" '$1 == h { $1 = ""; sub(/^ /, ""); print; exit }')
+if [ -n "$XBE_VERSION" ]; then
+  echo "game version: $XBE_VERSION"
+else
+  echo "warning: this default.xbe ($XBE_HASH) is not a known version (runtime/data/supported_xbe.sha256): expect it not to work"
+fi
 mkdir -p analysis build
 echo "== finding functions in default.xbe"
 $PY -I tools/discover.py game/default.xbe analysis

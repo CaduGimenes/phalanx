@@ -1,1 +1,5 @@
-0c3b02a328a035babeb23a4df64e0cb9e26d93424fed31eb24c89deb61d7f8e0
+# Known versions of the game's default.xbe: "<sha256> <label>". A developer build (make) accepts the default.xbe in game/ that its
+# translated code was made from; a build without the game (make app) accepts the first version listed here.
+# scripts/prepare.sh warns when a disc is not in this list.
+0c3b02a328a035babeb23a4df64e0cb9e26d93424fed31eb24c89deb61d7f8e0 PAL (Europe), tested
+50c3a0f14c7125f1e45f35067374f8978704219f2af7abc3b3c91264edaf0f6c USA (NTSC), same code layout as PAL, being tested

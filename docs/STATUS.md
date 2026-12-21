@@ -1,6 +1,6 @@
 # Status
 
-Tested with the PAL release (`default.xbe`, XDK build 5849) on an Apple M4 with the original Metal renderer. The SDL3 / SDL_GPU port (Linux, macOS,
+Tested with the PAL release (`default.xbe`, XDK build 5849; the USA release has the same code layout and is being tested) on an Apple M4 with the original Metal renderer. The SDL3 / SDL_GPU port (Linux, macOS,
 Windows) builds and runs its launcher, but has not been played with the game yet.
 
 ## Works
@@ -19,7 +19,7 @@ internal resolution scaling, anisotropic filtering, stencil shadows, bump-mapped
   transition has not been verified.
 * Movie audio/video sync is untested; some rarely used pixel-shader texture modes and cube maps are not implemented (the game does not use them in the parts played).
 * Real keyboard/mouse behaviour in the window has had little testing beyond scripted input; mouse-look feel is still being tuned.
-* Only the PAL executable is supported by a given build.
+* A developer build accepts only the `default.xbe` it was prepared from; the app accepts only the PAL one. Known versions: PAL and USA.
 
 ## Ideas
 

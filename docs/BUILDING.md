@@ -62,8 +62,9 @@ the rename (`Spartan Total Warrior Recomp`, same parent folder) is moved to the 
 
 ## Troubleshooting
 
-* *"not the version this build was made from"*: the build is tied to one executable (PAL). Use the PAL disc, or run `scripts/prepare.sh` again
-  with your disc into a clean checkout.
+* *"not the version this build was made from"*: `make` is tied to the `default.xbe` it was prepared from (the one in `game/`), and
+  `make app` to the first version in `runtime/data/supported_xbe.sha256` (PAL). Use that disc, or run `scripts/prepare.sh` again with your disc
+  into a clean checkout. Known versions: PAL (tested) and USA (same code layout, being tested); `prepare.sh` warns about any other.
 * *`clang` or `python3` missing*: install them (macOS: the Xcode command line tools, `xcode-select --install`).
 * *Wrong GPU or a driver problem*: `STW_GPUDRIVER=vulkan|metal|direct3d12` picks the SDL_GPU backend, `STW_GPUDEBUG=1` turns on its validation.
 * *Black window*: run with `STW_FPS=1 ./build/stw` and check the log; `docs/DEBUGGING.md` lists the switches.
@@ -82,7 +83,7 @@ the rename (`Spartan Total Warrior Recomp`, same parent folder) is moved to the 
   `runtime/gametables.c` into **`lifted/<game>-<build>/lifted.<so|dylib|dll>`** and deletes the intermediate source. The runtime `dlopen`s that library
   (`runtime/gamelib.c`); its undefined symbols (`G`, `mmio_write`, the kernel/library handlers, ...) are resolved against the program.
 * A different `build_id` (new app version) or a missing library triggers preparation again; the key also includes the supported `default.xbe` hash
-  (`runtime/data/supported_xbe.sha256`).
+  (the first one in `runtime/data/supported_xbe.sha256`).
 * When started from Finder the log goes to `<data dir>/stw.log`.
 
 `make` still builds the developer binary with the translated code linked in (`-DSTW_STATIC`); the generated tables reach the runtime through

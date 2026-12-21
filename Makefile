@@ -71,9 +71,14 @@ $(OBJ)/%.o: %.cpp $(IMGUI)/imgui.cpp runtime/launcher.h runtime/input.h runtime/
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # The game version this build supports (a hash of default.xbe: the discs the launcher accepts, and what the app prepares for).
-$(BUILD)/xbe_id.h: runtime/data/supported_xbe.sha256
+# STW_XBE_SHA256_GAME is game/default.xbe, the executable the developer build's translated code was made from; STW_XBE_SHA256_KNOWN is
+# the first version in runtime/data/supported_xbe.sha256, for a build without the game (the app).
+SHA256SUM := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo 'shasum -a 256')
+$(BUILD)/xbe_id.h: runtime/data/supported_xbe.sha256 $(wildcard game/default.xbe)
 	@mkdir -p $(BUILD)
-	@printf '#define STW_XBE_SHA256 "%s"\n' "$$(cat runtime/data/supported_xbe.sha256)" > $@
+	@known=$$(grep -v '^#' runtime/data/supported_xbe.sha256 | awk 'NF { print $$1; exit }'); \
+	game=$$( [ -f game/default.xbe ] && $(SHA256SUM) game/default.xbe | cut -c1-64 ); \
+	printf '#define STW_XBE_SHA256_KNOWN "%s"\n#define STW_XBE_SHA256_GAME "%s"\n' "$$known" "$$game" > $@
 
 $(BUILD)/libstubs.c: tools/gen_libstubs.py $(BUILD)/lifted.c.json runtime/data/libnames.txt
 	$(PYTHON) tools/gen_libstubs.py game/default.xbe $(BUILD)/lifted.c.json $@

@@ -124,7 +124,7 @@ void handle_path(const char *path) {
     free(xbe);
     if (!match) {
         xiso_close(x);
-        g_message = "This disc is not the version this build was made from (Spartan: Total Warrior, PAL). To use another version, rebuild with scripts/prepare.sh and that disc.";
+        g_message = "This disc is not the version this build was made from. To use another version, rebuild with scripts/prepare.sh and that disc.";
         return;
     }
     char dest[1100], tmp[1100];

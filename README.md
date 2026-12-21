@@ -28,7 +28,7 @@
 
 > [!IMPORTANT]
 > **You need your own copy of the game.** This repository contains no game code, no assets, and nothing generated from them. You supply a disc
-> image of the Xbox **PAL / Europe** release that you own, and it is translated on your computer. Not affiliated with or endorsed by SEGA,
+> image of the Xbox release that you own (**PAL / Europe**; the **USA** release is being tested), and it is translated on your computer. Not affiliated with or endorsed by SEGA,
 > Creative Assembly, Microsoft or anyone else. _Spartan: Total Warrior_ is a trademark of its owners.
 
 ## ⚔️ What is this?
@@ -148,7 +148,7 @@ Inherited from upstream ([RELEASE_NOTES.md](RELEASE_NOTES.md)):
 - `Enter` sometimes doesn't register on menus, in cutscenes or on the death screen: use `Esc` (see above).
 - The glowing ring in front of treasure chests is missing.
 - Only the early game has been played through. Act 2 and later, boss fights and the other arena modes are untested.
-- Only the PAL release is supported.
+- The PAL release is the tested one. The USA release has the same code layout and is being tested; other releases are not supported.
 
 Found something? [Open an issue](https://github.com/CaduGimenes/phalanx/issues) and attach `stw.log` from the data folder.
 
