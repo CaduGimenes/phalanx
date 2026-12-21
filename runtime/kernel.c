@@ -14,6 +14,7 @@
 #include "fnhist.h"
 #include "gametables.h"
 #include "display.h"
+#include "nv2a.h"
 
 #define GUEST_HEAP 0x00400000u        /* physical RAM is 64 MB; the XBE image ends below 4 MB */
 #define RAM_END    0x04000000u
@@ -556,9 +557,20 @@ void rt_dump_rings(void) {
 }
 
 __thread uint64_t rt_poll_count;
-/* Watchdog: one thread has gone around loops 300 million times (a few seconds): probably a spin on a
- * hardware/other-thread condition that never becomes true. Say where. */
-void rt_poll_report(CPU *c, const char *fn) {
-    fprintf(stderr, "stw: possible stuck poll loop in %s (esp %#x, eax=%#x ecx=%#x edx=%#x esi=%#x edi=%#x ebx=%#x ebp=%#x)\n",
-            fn, c->esp, c->eax, c->ecx, c->edx, c->esi, c->edi, c->ebx, c->ebp);
+/* Watchdog, called every 64 M loop back-edges of a thread: the game has shown no new frame for 5 s while this thread keeps looping,
+ * probably a spin on a hardware/other-thread condition that never becomes true. Say where, once per stall. Waiting loops that run
+ * while frames keep coming (the Direct3D library waiting for the GPU every frame) are normal and not reported. */
+void rt_poll_check(CPU *c, const char *fn) {
+    static __thread uint32_t frames;
+    static __thread double since;
+    static __thread int reported;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    double now = ts.tv_sec + ts.tv_nsec * 1e-9;
+    uint32_t f = nv2a_frames();
+    if (f != frames || !since) { frames = f; since = now; reported = 0; return; }
+    if (reported || now - since < 5.0) return;
+    reported = 1;
+    fprintf(stderr, "stw: no new frame for %.0f s; possible stuck poll loop in %s (esp %#x, eax=%#x ecx=%#x edx=%#x esi=%#x edi=%#x ebx=%#x ebp=%#x)\n",
+            now - since, fn, c->esp, c->eax, c->ecx, c->edx, c->esi, c->edi, c->ebx, c->ebp);
 }

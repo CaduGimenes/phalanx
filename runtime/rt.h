@@ -351,11 +351,10 @@ extern volatile int gil_want;
 void gil_yield(void);
 void gil_timeslice(void);           /* let other guest threads run (called every few hundred thousand back-edges) */
 extern __thread uint64_t rt_poll_count;
-void rt_poll_report(CPU *c, const char *fn);
+void rt_poll_check(CPU *c, const char *fn);  /* stall watchdog: reports a loop that runs while the game shows no new frame */
 #define POLL() do { __atomic_signal_fence(__ATOMIC_SEQ_CST); if (__builtin_expect(gil_want, 0)) gil_yield(); \
-                    ++rt_poll_count; \
-                    if (__builtin_expect((rt_poll_count & 0x3FFFF) == 0, 0)) gil_timeslice(); \
-                    if (__builtin_expect(rt_poll_count == 3000000000ull, 0)) rt_poll_report(c, __func__); } while (0)
+                    if (__builtin_expect((++rt_poll_count & 0x3FFFF) == 0, 0)) { gil_timeslice(); \
+                        if ((rt_poll_count & 0x3FFFFFF) == 0) rt_poll_check(c, __func__); } } while (0)
 extern int rt_trace_fn;                      /* STW_FNTRACE=1: log every guest function entry */
 void rt_trace_enter(CPU *c, uint32_t fn);
 void rt_dump_rings(void);

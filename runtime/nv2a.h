@@ -10,5 +10,6 @@
 
 void nv2a_update_pmc(void);                     /* recompute PMC_INTR_0 from the engines' pending status */
 void nv2a_start(void);
+uint32_t nv2a_frames(void);                     /* frames the game has shown so far (flips) */
 int nv2a_scene_3d(void);                        /* a 3D scene (gameplay/cutscene) is being drawn, as opposed to flat menus/movies */                          /* start the device thread */
 #endif

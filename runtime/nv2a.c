@@ -31,6 +31,7 @@ static void scene_frame(void) {
     else if (++scene_low > 90) scene3d = 0;                           /* ~1.5 s of light frames */
 }
 int nv2a_scene_3d(void) { return scene3d; }
+uint32_t nv2a_frames(void) { return stat_frames; }
 static inline int flip_blocked(void) {
     static struct timespec since;                                  /* when the current stall began (tv_sec 0 = not stalled) */
     if (!flip_stall) return 0;
