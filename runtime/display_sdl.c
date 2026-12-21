@@ -126,6 +126,24 @@ static void load_quality(void) {
 }
 
 /* ---- F-keys: F1 / F2 previous / next internal resolution, F3 frame rate in the title, F10 full screen ---- */
+/* The window / taskbar icon (assets/icon.bmp, 256 x 256 with alpha, made from assets/icon.png), built into the program with #embed.
+ * macOS takes the app bundle's icon instead, and compilers without #embed (Apple clang today) skip it. */
+static void set_window_icon(SDL_Window *w) {
+#if !defined(__APPLE__) && defined(__has_embed)
+#if __has_embed("../assets/icon.bmp")
+    static const unsigned char bmp[] = {
+#embed "../assets/icon.bmp"
+    };
+    SDL_Surface *s = SDL_LoadBMP_IO(SDL_IOFromConstMem(bmp, sizeof bmp), true);
+    if (!s) { fprintf(stderr, "stw: window icon: %s\n", SDL_GetError()); return; }
+    SDL_SetWindowIcon(w, s);
+    SDL_DestroySurface(s);
+#endif
+#else
+    (void)w;
+#endif
+}
+
 static const char *base_title(void) { return "Phalanx: Spartan: Total Warrior"; }
 static char flash_text[160];
 static Uint64 flash_until;
@@ -345,6 +363,7 @@ void display_main_loop(void (*start_guest)(void)) {
     StwSettings cfg = stw_settings_get();
     int wide = cfg.widescreen || (getenv("STW_WIDE") && atoi(getenv("STW_WIDE")));
     window = SDL_CreateWindow(base_title(), wide ? 1280 : 960, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    set_window_icon(window);
     if (!window || !SDL_ClaimWindowForGPUDevice(dev, window)) { fprintf(stderr, "stw: cannot open the window: %s\n", SDL_GetError()); exit(1); }
     SDL_SetGPUAllowedFramesInFlight(dev, 2);           /* fewer frames queued ahead of the display: less input latency */
     if (stw_launcher_wanted()) {

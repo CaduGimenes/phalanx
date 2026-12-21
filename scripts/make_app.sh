@@ -45,7 +45,7 @@ echo "$BUILD_ID" > "$APP/Contents/Resources/build_id.txt"
 echo "== icon"
 ICONSET=$(mktemp -d)/AppIcon.iconset
 mkdir -p "$ICONSET"
-"$PY" scripts/make_icon.py "$ICONSET/icon_512x512@2x.png" 1024
+cp assets/icon.png "$ICONSET/icon_512x512@2x.png"                    # 1024 x 1024 (scripts/make_logo.py)
 for s in 16 32 64 128 256 512; do sips -z $s $s "$ICONSET/icon_512x512@2x.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null; done
 cp "$ICONSET/icon_32x32.png" "$ICONSET/icon_16x16@2x.png"
 cp "$ICONSET/icon_64x64.png" "$ICONSET/icon_32x32@2x.png"

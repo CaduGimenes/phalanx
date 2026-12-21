@@ -101,6 +101,9 @@ $(OBJ)/dev/%.o: $(BUILD)/%.c runtime/rt.h
 	@mkdir -p $(dir $@)
 	$(CC) $(RTFLAGS) -DSTW_STATIC -c $< -o $@
 
+# the window icon is built into display_sdl.c with #embed
+$(OBJ)/dev/display_sdl.o $(OBJ)/app/display_sdl.o: assets/icon.bmp
+
 $(BUILD)/stw: $(DEV_OBJS) $(OBJ)/dev/ktable.o $(OBJ)/dev/libstubs.o $(BUILD)/lifted.o $(BUILD)/gametables.o $(UI_OBJS)
 	$(CXX) -g -o $@ $^ $(LIBS)
 
