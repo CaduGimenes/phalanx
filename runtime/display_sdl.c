@@ -222,9 +222,129 @@ static void view_area(int v, double dw, double dh, double *x, double *y, double 
     if (split_mode == DISPLAY_SPLIT_HORIZONTAL) { *h = floor(dh / 2); if (v) { *y = *h; *h = dh - *h; } }
     else if (split_mode == DISPLAY_SPLIT_VERTICAL) { *w = floor(dw / 2); if (v) { *x = *w; *w = dw - *w; } }
 }
+/* ---- Debugging aids (docs/DEBUGGING.md): dumps of what is presented, and quality changes at given presented frames ---- */
+static int present_count;                                  /* presents of a scaled game picture in view 0 (the counter the options below use) */
+/* Submits c, waits for the GPU, and writes the texture (w x h, BGRA or RGBA 8-bit) to a PPM file. */
+static void dump_texture(SDL_GPUCommandBuffer *c, SDL_GPUTexture *t, uint32_t w, uint32_t h, int rgba, const char *name) {
+    SDL_GPUTransferBufferCreateInfo tci = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = w * h * 4 };
+    SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(dev, &tci);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(c);
+    SDL_GPUTextureRegion src = { .texture = t, .w = w, .h = h, .d = 1 };
+    SDL_GPUTextureTransferInfo dst = { .transfer_buffer = tb, .pixels_per_row = w, .rows_per_layer = h };
+    SDL_DownloadFromGPUTexture(cp, &src, &dst);
+    SDL_EndGPUCopyPass(cp);
+    SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(c);
+    if (fence) { SDL_WaitForGPUFences(dev, true, &fence, 1); SDL_ReleaseGPUFence(dev, fence); }
+    const uint8_t *px = SDL_MapGPUTransferBuffer(dev, tb, false);
+    FILE *f = px ? fopen(name, "wb") : NULL;
+    if (f) {
+        fprintf(f, "P6\n%u %u\n255\n", w, h);
+        for (size_t i = 0; i < (size_t)w * h; i++) { const uint8_t *q = px + i * 4; fputc(q[rgba ? 0 : 2], f); fputc(q[1], f); fputc(q[rgba ? 2 : 0], f); }
+        fclose(f);
+        fprintf(stderr, "stw: wrote %s (%ux%u)\n", name, w, h);
+    }
+    if (px) SDL_UnmapGPUTransferBuffer(dev, tb);
+    SDL_ReleaseGPUTransferBuffer(dev, tb);
+}
+/* View v's picture through the filters in mask (1 FXAA, 2 sharpening at strength sharpen / 100) on a command buffer of its own, then dumped. */
+static void dump_filtered(int v, int mask, int sharpen, const char *name) {
+    SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(dev);
+    if (!c) return;
+    SDL_GPUTexture *t = views[v].tex;
+    uint32_t w = views[v].w, h = views[v].h;
+    if (mask & 1) { SDL_GPUTexture *o = scratch(v, 0, w, h); filter_pass(c, pso_fxaa, t, o, 0, 0); t = o; }
+    if (mask & 2) { SDL_GPUTexture *o = scratch(v, 1, w, h); filter_pass(c, pso_cas, t, o, sharpen / 100.f, 1); t = o; }
+    dump_texture(c, t, w, h, 0, name);
+}
+/* "at:value;at:value": calls fn(value) when the present counter reaches at. */
+static void run_script(const char *script, void (*fn)(int)) {
+    for (const char *q = script; *q;) {
+        char *e;
+        long at = strtol(q, &e, 10), v = 0;
+        if (*e == ':') v = strtol(e + 1, &e, 10);
+        if (*e == ';') e++;
+        if (e == q) break;
+        q = e;
+        if (at == present_count) fn((int)v);
+    }
+}
+static void aa_mode(int mode) {                            /* 0 off, 1 FXAA, 2 MSAA 2x, 3 MSAA 4x; +10 = also sharpen 50 */
+    int sh = mode >= 10;
+    mode %= 10;
+    q_fxaa = mode == 1;
+    q_sharpen = sh ? 50 : 0;
+    gpu_set_msaa(mode == 2 ? 2 : mode == 3 ? 4 : 1);
+}
+/* front_lock held: the debugging options that act before a present. */
+static void present_debug(void) {
+    if (!views[0].tex || !views[0].filters) return;
+    ++present_count;
+    if (getenv("STW_BLOOMSCRIPT")) run_script(getenv("STW_BLOOMSCRIPT"), gpu_set_bloomhq);
+    if (getenv("STW_AASCRIPT")) run_script(getenv("STW_AASCRIPT"), aa_mode);
+    const char *path = getenv("STW_FILTERDUMP_PATH");
+    if (getenv("STW_FILTERDUMP_ALL") && present_count == atoi(getenv("STW_FILTERDUMP_ALL"))) {   /* the same frame through every filter: _0 off, _1 FXAA, _2 sharpen 50, _3 both */
+        for (int k = 0; k < 4; k++) {
+            char name[600];
+            snprintf(name, sizeof name, "%s_%d.ppm", path ? path : "/tmp/stw_all", k);
+            dump_filtered(0, k, 50, name);
+        }
+    }
+    if (getenv("STW_FILTERDUMP")) {                        /* comma separated present numbers: the picture at the internal resolution after the current filters */
+        int want = 0;
+        for (const char *q = getenv("STW_FILTERDUMP"); *q;) { char *e; long v = strtol(q, &e, 10); if (e == q) break; if (v == present_count) want = 1; q = *e == ',' ? e + 1 : e; }
+        if (want) {
+            char name[600];
+            snprintf(name, sizeof name, path ? path : "/tmp/stw_filtered_%d.ppm", present_count);
+            dump_filtered(0, (q_fxaa ? 1 : 0) | (q_sharpen ? 2 : 0), q_sharpen, name);
+        }
+    }
+}
+/* Draws the shown pictures into a render pass on a target of w x h: each view in its area, with bars that keep its shape. */
+static void draw_views(SDL_GPURenderPass *rp, SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 h) {
+    for (int v = 0; v < nv; v++) {
+        if (!shown[v]) continue;
+        double ax, ay, dw, dh, a = views[v].aspect;
+        view_area(v, w, h, &ax, &ay, &dw, &dh);
+        double vw = dw, vh = dh;
+        if (dw / dh > a) vw = dh * a; else vh = dw / a;
+        SDL_GPUViewport vp = { (float)floor(ax + (dw - vw) / 2), (float)floor(ay + (dh - vh) / 2), (float)vw, (float)vh, 0, 1 };
+        SDL_SetGPUViewport(rp, &vp);
+        SDL_BindGPUGraphicsPipeline(rp, pso_present);
+        SDL_GPUTextureSamplerBinding b = { shown[v], smp_linear };
+        SDL_BindGPUFragmentSamplers(rp, 0, &b, 1);
+        SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+    }
+}
+/* STW_PRESENTDUMP=<n>: the n-th window present, as drawn to the window. The swapchain cannot be read back, so the same views are drawn
+ * again into a texture of the window's size and format. */
+static void present_dump(SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 h) {
+    static int n;
+    if (!getenv("STW_PRESENTDUMP") || ++n != atoi(getenv("STW_PRESENTDUMP"))) return;
+    SDL_GPUTextureFormat fmt = SDL_GetGPUSwapchainTextureFormat(dev, window);
+    int rgba = fmt == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM || fmt == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
+    if (!rgba && fmt != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM && fmt != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB) {
+        fprintf(stderr, "stw: STW_PRESENTDUMP: window format %d is not 8-bit RGBA/BGRA\n", (int)fmt);
+        return;
+    }
+    SDL_GPUTextureCreateInfo ti = { .type = SDL_GPU_TEXTURETYPE_2D, .format = fmt, .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+                                    .width = w, .height = h, .layer_count_or_depth = 1, .num_levels = 1 };
+    SDL_GPUTexture *t = SDL_CreateGPUTexture(dev, &ti);
+    SDL_GPUCommandBuffer *c = t ? SDL_AcquireGPUCommandBuffer(dev) : NULL;
+    if (!c) { if (t) SDL_ReleaseGPUTexture(dev, t); return; }
+    SDL_GPUColorTargetInfo ct = { .texture = t, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = { 0, 0, 0, 1 } };
+    SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(c, &ct, 1, NULL);
+    draw_views(rp, shown, nv, w, h);
+    SDL_EndGPURenderPass(rp);
+    dump_texture(c, t, w, h, rgba, getenv("STW_PRESENTDUMP_PATH") ? getenv("STW_PRESENTDUMP_PATH") : "/tmp/stw_present.ppm");
+    SDL_ReleaseGPUTexture(dev, t);
+}
+
 /* Main thread: draw the visible views to the window. */
 static void present_now(void) {
     load_quality();
+    pthread_mutex_lock(&front_lock);
+    present_debug();
+    pthread_mutex_unlock(&front_lock);
     SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(dev);
     if (!c) return;
     SDL_GPUTexture *sw = NULL;
@@ -244,23 +364,11 @@ static void present_now(void) {
     }
     SDL_GPUColorTargetInfo ct = { .texture = sw, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = { 0, 0, 0, 1 } };
     SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(c, &ct, 1, NULL);
-    for (int v = 0; v < nv; v++) {
-        if (!shown[v]) continue;
-        /* keep the picture's shape: bars around it when its area (the window, or a half of it) has another shape */
-        double ax, ay, dw, dh, a = views[v].aspect;
-        view_area(v, sw_w, sw_h, &ax, &ay, &dw, &dh);
-        double vw = dw, vh = dh;
-        if (dw / dh > a) vw = dh * a; else vh = dw / a;
-        SDL_GPUViewport vp = { (float)floor(ax + (dw - vw) / 2), (float)floor(ay + (dh - vh) / 2), (float)vw, (float)vh, 0, 1 };
-        SDL_SetGPUViewport(rp, &vp);
-        SDL_BindGPUGraphicsPipeline(rp, pso_present);
-        SDL_GPUTextureSamplerBinding b = { shown[v], smp_linear };
-        SDL_BindGPUFragmentSamplers(rp, 0, &b, 1);
-        SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
-    }
+    draw_views(rp, shown, nv, sw_w, sw_h);
     SDL_EndGPURenderPass(rp);
-    pthread_mutex_unlock(&front_lock);
     SDL_SubmitGPUCommandBuffer(c);
+    present_dump(shown, nv, sw_w, sw_h);
+    pthread_mutex_unlock(&front_lock);
     if (show_fps) {
         static Uint64 t0; static int n;
         n++;
