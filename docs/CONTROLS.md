@@ -45,7 +45,8 @@ Mouse sensitivity is set in the launcher (the slider; 100% is the original 1/30 
 
 Any controller macOS supports works (Xbox, DualShock 4, DualSense, Switch Pro, MFi) over USB or Bluetooth, and can be plugged in or removed while the
 game runs: the game sees the insertion and removal like on the console. Up to four are used; controller 1 plays and shares port 1 with the keyboard and
-mouse (both work at once: buttons are combined, and for each stick whichever is pushed further wins). Further controllers appear as ports 2-4.
+mouse (both work at once: buttons are combined, and for each stick whichever is pushed further wins). Further controllers appear as ports 2-4;
+with two-player co-op on ([COOP.md](COOP.md)), controller 2 plays player 2.
 
 Default layout (names are positions on an Xbox pad; PlayStation: Cross, Circle, Square, Triangle, L1/R1, Options, Create/Share):
 

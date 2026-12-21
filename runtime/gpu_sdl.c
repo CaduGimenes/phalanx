@@ -11,6 +11,7 @@
  * at a flush. SDL_GPU orders the work in a command buffer and between command buffers submitted in order. Every submission gets a fence; a
  * small thread waits for them in order and releases the guest fences (BACK_END_WRITE_SEMAPHORE_RELEASE) whose work is done. */
 #include <SDL3/SDL.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,7 @@
 #include "input.h"
 #include "paths.h"
 #include "shader.h"
+#include "display.h"
 
 #define PHYS_RAM 0x10000000u
 
@@ -1065,7 +1067,8 @@ static int vsh_length(const GpuDraw *d) {
     return n;
 }
 static float ui_squeeze(const GpuDraw *d) {
-    if (!gpu_widescreen() || d->width != 640 || d->height != 480) return 1.f;
+    double ar = display_game_aspect() > 0 ? display_game_aspect() : gpu_widescreen() ? 16.0 / 9.0 : 4.0 / 3.0;
+    if (fabs(ar - 4.0 / 3.0) < 1e-3 || d->width != 640 || d->height != 480) return 1.f;
     if (vsh_length(d) <= 11) {
         float mnx = 1e30f, mxx = -1e30f;
         for (uint32_t i = 0; i < d->nverts; i++) {
@@ -1076,7 +1079,7 @@ static float ui_squeeze(const GpuDraw *d) {
         }
         if (mnx <= 1.f && mxx >= 639.f) return 1.f;
     }
-    return 0.75f;
+    return (float)(4.0 / 3.0 / ar);                          /* 0.75 for 16:9 */
 }
 
 static void draw_trace(const GpuDraw *d) {

@@ -254,8 +254,9 @@ void tab_game(Ui &u, SDL_Window *win) {
     help("In game: F1 / F2 = lower / higher.");
     const char *aspects[] = { "4:3   original picture", "16:9   widescreen (wider view, HUD kept proportional)" };
     ImGui::Combo("Aspect ratio", &u.c.widescreen, aspects, 2);
-    bool full = u.c.fullscreen != 0, show = u.c.show_launcher != 0;
+    bool full = u.c.fullscreen != 0, show = u.c.show_launcher != 0, coop = u.c.coop != 0;
     if (ImGui::Checkbox("Full screen (F10 in game)", &full)) u.c.fullscreen = full;
+    if (ImGui::Checkbox("Two players (experimental)", &coop)) u.c.coop = coop;
     if (ImGui::Checkbox("Show this window at startup (hold Alt while the game starts to bring it back)", &show)) u.c.show_launcher = show;
 
     ImGui::SeparatorText("Mouse look");

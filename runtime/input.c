@@ -91,7 +91,7 @@ const char *stw_key_name(int code) {
 /* ---- settings: stw_settings.txt (working directory) ---- */
 #define SENS_MIN 0.01
 #define SENS_MAX 2.0
-static StwSettings cfg = { 0.13333, 2, 0, 0, 1, 0, "", "" };           /* sens 0.13333 = 1/30 of full stick per mouse pixel: the original mouse look */
+static StwSettings cfg = { 0.13333, 2, 0, 0, 1, 0, 0, "", "" };           /* sens 0.13333 = 1/30 of full stick per mouse pixel: the original mouse look */
 static int cfg_loaded;
 static void cfg_load(void) {
     if (cfg_loaded) return;
@@ -134,6 +134,7 @@ static void cfg_load(void) {
             else if (sscanf(line, "fullscreen=%lf", &v) == 1) cfg.fullscreen = v != 0;
             else if (sscanf(line, "launcher=%lf", &v) == 1) cfg.show_launcher = v != 0;
             else if (sscanf(line, "widescreen=%lf", &v) == 1) cfg.widescreen = v != 0;
+            else if (sscanf(line, "coop=%lf", &v) == 1) cfg.coop = v != 0;
             else if (sscanf(line, "bind%d=%d,%d,%d", &n, &k, &c, &m) == 4 && n >= 0 && n < STW_NACTIONS && k >= 0 && k <= 2 && c >= 0 && c < NKEYS) binds[n] = (StwBinding){ k, c, m & 15 };
         }
         fclose(f);
@@ -147,7 +148,7 @@ static void cfg_save(void) {
     stw_path(sp, sizeof sp, "stw_settings.txt");
     FILE *f = fopen(sp, "w");
     if (!f) return;
-    fprintf(f, "version=5\nsensitivity=%.5f\nres=%d\nhud=%d\nfullscreen=%d\nlauncher=%d\nwidescreen=%d\n", cfg.sens, cfg.scale, cfg.hud, cfg.fullscreen, cfg.show_launcher, cfg.widescreen);
+    fprintf(f, "version=5\nsensitivity=%.5f\nres=%d\nhud=%d\nfullscreen=%d\nlauncher=%d\nwidescreen=%d\ncoop=%d\n", cfg.sens, cfg.scale, cfg.hud, cfg.fullscreen, cfg.show_launcher, cfg.widescreen, cfg.coop);
     for (int i = 0; i < STW_NACTIONS; i++) fprintf(f, "bind%d=%d,%d,%d\n", i, binds[i].kind, binds[i].code, binds[i].mods);
     fprintf(f, "aa=%d\nsharpen=%d\nbloomhq=%d\n", cfg.aa, cfg.sharpen, cfg.bloom_hq);
     fprintf(f, "game_root=%s\niso=%s\n", cfg.game_root, cfg.iso);

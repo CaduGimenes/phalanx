@@ -48,9 +48,9 @@ RTFLAGS = $(CFLAGS) -DSTW_RUNTIME -O1 -g
 # Runtime sources (the "console"). Everything that depends on the game is generated into build/ and kept out of these.
 RT_SRCS = runtime/main.c runtime/kernel.c runtime/kobj.c runtime/kfile.c runtime/lib.c runtime/nv2a.c runtime/xapi.c runtime/audio.c runtime/display.c \
           runtime/display_sdl.c runtime/input.c runtime/gpu_sdl.c runtime/shader.c runtime/vsh.c runtime/psh.c runtime/xiso.c runtime/paths.c \
-          runtime/pad.c runtime/gamelib.c runtime/prepare.c runtime/sha.c runtime/fnhist.c
+          runtime/pad.c runtime/gamelib.c runtime/prepare.c runtime/sha.c runtime/fnhist.c runtime/coop.c
 RT_HDRS = runtime/kernel.h runtime/rt.h runtime/lib.h runtime/gametables.h runtime/pad.h runtime/input.h runtime/paths.h runtime/plat.h \
-          runtime/gpu.h runtime/display.h runtime/shader.h runtime/launcher.h runtime/prepare.h runtime/fnhist.h
+          runtime/gpu.h runtime/display.h runtime/shader.h runtime/launcher.h runtime/prepare.h runtime/fnhist.h runtime/coop.h
 
 # The launcher: Dear ImGui (scripts/fetch_imgui.sh) with its SDL3 and SDL_GPU backends.
 IMGUI   = third_party/imgui

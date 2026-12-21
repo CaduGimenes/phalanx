@@ -19,6 +19,8 @@ internal resolution scaling, anisotropic filtering, stencil shadows, bump-mapped
   transition has not been verified.
 * Movie audio/video sync is untested; some rarely used pixel-shader texture modes and cube maps are not implemented (the game does not use them in the parts played).
 * Real keyboard/mouse behaviour in the window has had little testing beyond scripted input; mouse-look feel is still being tuned.
+* Two-player co-op is experimental ([COOP.md](COOP.md)): each half of the split screen runs at half the frame rate, there is no rumble on
+  controller 2, and it has been tested only in the first level, with the USA release and a scripted second controller.
 * A developer build accepts only the `default.xbe` it was prepared from; the app accepts only the PAL one. Known versions: PAL and USA.
 
 ## Ideas
@@ -28,5 +30,5 @@ internal resolution scaling, anisotropic filtering, stencil shadows, bump-mapped
 * A `.app` bundle and a notarised release that builds from the user's disc on first launch.
 * Save states, input recording/replay for regression tests (the scripted-input system is the start of it).
 * Windows: the guest memory map in `main.c` (`mmap`, `shm_open`, POSIX signals) needs a `VirtualAlloc` / `CreateFileMapping` version.
-* Split screen and online co-op.
+* Split screen co-op at the full frame rate in each half; online co-op.
 * A regression suite that plays scripted runs and compares frames.

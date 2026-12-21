@@ -14,6 +14,7 @@
 #include "fnhist.h"
 #include "gametables.h"
 #include "display.h"
+#include "coop.h"
 #include "nv2a.h"
 
 #define GUEST_HEAP 0x00400000u        /* physical RAM is 64 MB; the XBE image ends below 4 MB */
@@ -513,7 +514,7 @@ void rt_out(int size, uint16_t port, uint32_t value) {
     if (port_trace) fprintf(stderr, "[port] out%d %#x <- %#x\n", size * 8, port, value);
 }
 
-int rt_trace_fn;                                       /* 1 = print every entry, 2 = ring buffer per thread, 3 = histogram (fnhist.c) */
+int rt_trace_fn;                                       /* 1 = print every entry, 2 = ring buffer per thread, 3 = histogram (fnhist.c), RT_TRACE_HOOKS = co-op */
 #define RING 64
 typedef struct { uint32_t fn[RING]; uint32_t n; uint32_t esp; } Ring;
 static __thread Ring *my_ring;
@@ -521,6 +522,7 @@ static Ring *rings[32];
 static int nrings;
 void rt_trace_enter(CPU *c, uint32_t fn) {
     static uint32_t only; static int init;
+    if (rt_trace_fn == RT_TRACE_HOOKS) { coop_enter(c, fn); return; }
     if (!init) { init = 1; only = getenv("STW_TRACEFN") ? (uint32_t)strtoul(getenv("STW_TRACEFN"), NULL, 16) : 0; }
     if (only && fn == only) {                              /* STW_TRACEFN=<addr>: full arguments of one function */
         fprintf(stderr, "[fn] %#x ret=%#x args:", fn, LD32(c->esp));

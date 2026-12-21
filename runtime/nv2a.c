@@ -243,6 +243,21 @@ static uint32_t assemble(uint32_t prim, const uint32_t *s, uint32_t n, uint32_t 
     return k;
 }
 
+/* Co-op split screen: the game queues each frame's view at its Swap; the GPU's end of that frame (FLIP_INCREMENT_WRITE) takes it
+ * and tags the colour surface just drawn. (The display start writes are no use for this: there are several per Swap.) */
+static uint32_t last_draw_color;
+static int ftag_q[16]; static unsigned ftag_head, ftag_tail;
+static pthread_mutex_t ftag_lock = PTHREAD_MUTEX_INITIALIZER;
+void nv2a_tag_next_frame(int view) {
+    pthread_mutex_lock(&ftag_lock);
+    if (ftag_tail - ftag_head < 16) ftag_q[ftag_tail++ % 16] = view;
+    pthread_mutex_unlock(&ftag_lock);
+}
+static void frame_tag_pop(void) {
+    int v = -1;
+    pthread_mutex_lock(&ftag_lock); if (ftag_head != ftag_tail) v = ftag_q[ftag_head++ % 16]; pthread_mutex_unlock(&ftag_lock);
+    if (v >= 0 && last_draw_color) display_tag_buffer(last_draw_color, v);   /* the frame's last draw went to its buffer (Swap has already moved the target on) */
+}
 static void fill_draw(GpuDraw *g) {
     memset(g, 0, sizeof *g);
     Dma dc = dma_from_handle(pg.dma_color), dz = dma_from_handle(pg.dma_zeta);
@@ -254,6 +269,7 @@ static void fill_draw(GpuDraw *g) {
         g->clip_x = sg.clip_x; g->clip_y = sg.clip_y; g->clip_w = sg.clip_w; g->clip_h = sg.clip_h;
     }
     note_surface(g->color_addr, g->width, g->height, pg.surface_pitch_color);
+    if (g->width >= 640) last_draw_color = g->color_addr;   /* (co-op split screen) full-size targets only, not shadow or effect buffers */
 
     g->zeta_addr = dz.base + pg.zeta_offset;
     g->surface_format = pg.surface_format;
@@ -399,7 +415,7 @@ static void kelvin_method(uint32_t method, uint32_t data) {
     case 0x1a0: pg.dma_vtx_b = data; break;
     case 0x1a4: pg.dma_semaphore = data; break;
     case 0x1a8: pg.dma_report = data; break;
-    case 0x12c: stat_frames++; scene_frame(); __atomic_add_fetch(&flip_write, 1, __ATOMIC_RELEASE); break;
+    case 0x12c: stat_frames++; scene_frame(); frame_tag_pop(); __atomic_add_fetch(&flip_write, 1, __ATOMIC_RELEASE); break;
     case 0x130: flip_stall = 1; break;                                      /* FLIP_INCREMENT_WRITE: one presented frame */
     case 0x100:                                                            /* NO_OPERATION: non-zero data = software method call */
         if (data) {

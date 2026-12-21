@@ -12,6 +12,20 @@ void display_set_mode(uint32_t mode, uint32_t format, uint32_t pitch, uint32_t f
     disp.mode = mode; disp.format = format; disp.pitch = pitch; disp.fb = fb; disp.start = fb;
 }
 
+static double game_aspect;                                 /* 0, or the aspect ratio the game is drawing for (co-op split screen) */
+void display_set_game_aspect(double a) { game_aspect = a; }
+double display_game_aspect(void) { return game_aspect; }
+/* Split screen with two players: the view each finished frame buffer belongs to (display_tag_buffer, from the GPU's end of frame).
+ * The last four buffers are kept; the game has two. */
+static uint32_t tag_fb[4]; static int tag_view[4], tags_used;
+void display_tag_buffer(uint32_t addr, int view) {
+    addr &= 0x03FFFFFFu;
+    int i;
+    for (i = 0; i < 4 && tag_fb[i] && tag_fb[i] != addr; i++) ;
+    if (i == 4) { memmove(tag_fb, tag_fb + 1, 3 * sizeof *tag_fb); memmove(tag_view, tag_view + 1, 3 * sizeof *tag_view); i = 3; }
+    tag_fb[i] = addr; tag_view[i] = view; tags_used = 1;
+}
+static int view_of(uint32_t fb) { fb &= 0x03FFFFFFu; for (int i = 0; i < 4; i++) if (tag_fb[i] == fb) return tag_view[i]; return -1; }
 void display_set_start(uint32_t fb) {
     static int trace = -1;
     if (trace < 0) trace = getenv("STW_DISPTRACE") != NULL;
@@ -132,9 +146,10 @@ void display_vblank(void) {
             fclose(f);
         }
     }
+    if (tags_used) { int v = view_of(fb); if (v >= 0) display_set_view(v); }   /* a tagged buffer goes to its half of the window */
     if (!headless) {
         extern int gpu_widescreen(void);
-        display_set_aspect(!overlay && gpu_widescreen() ? 16.0 / 9.0 : 4.0 / 3.0);       /* movies (video overlay) are 4:3 pictures: pillarboxed */
+        display_set_aspect(overlay ? 4.0 / 3.0 : game_aspect > 0 ? game_aspect : gpu_widescreen() ? 16.0 / 9.0 : 4.0 / 3.0);       /* movies (video overlay) are 4:3 pictures: pillarboxed */
         if (hitex) display_present_tex(hitex, tw, th);
         else display_present_ptr(shown, pitch, w, h);
     }

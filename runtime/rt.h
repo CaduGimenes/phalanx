@@ -355,7 +355,8 @@ void rt_poll_check(CPU *c, const char *fn);  /* stall watchdog: reports a loop t
 #define POLL() do { __atomic_signal_fence(__ATOMIC_SEQ_CST); if (__builtin_expect(gil_want, 0)) gil_yield(); \
                     if (__builtin_expect((++rt_poll_count & 0x3FFFF) == 0, 0)) { gil_timeslice(); \
                         if ((rt_poll_count & 0x3FFFFFF) == 0) rt_poll_check(c, __func__); } } while (0)
-extern int rt_trace_fn;                      /* STW_FNTRACE=1: log every guest function entry */
+extern int rt_trace_fn;                      /* STW_FNTRACE=1: log every guest function entry; RT_TRACE_HOOKS: co-op hooks (coop.c) */
+#define RT_TRACE_HOOKS 4
 void rt_trace_enter(CPU *c, uint32_t fn);
 void rt_dump_rings(void);
 uint32_t rt_in(int size, uint16_t port);                 /* port I/O shims (PCI config, SMBus, ...) */

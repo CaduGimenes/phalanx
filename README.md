@@ -139,7 +139,7 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Play-test the SDL_GPU renderer with the game on Linux.
 - Finish the Windows port and build on macOS.
 - Release builds for the three platforms.
-- A second player: split screen first, then online co-op.
+- A second player: split screen co-op is in, experimental ([COOP.md](docs/COOP.md)); then online co-op.
 
 ## 🐞 Known issues
 
@@ -159,6 +159,7 @@ Found something? [Open an issue](https://github.com/CaduGimenes/phalanx/issues) 
 | [Building](docs/BUILDING.md)         | prepare, build, run, the app bundle                     |
 | [Controls](docs/CONTROLS.md)         | keyboard, mouse, controllers, rebinding                 |
 | [Widescreen](docs/WIDESCREEN.md)     | how 16:9 works and its limits                           |
+| [Co-op](docs/COOP.md)                | two players in a split screen (experimental)            |
 | [Architecture](docs/ARCHITECTURE.md) | the translator and the runtime in detail                |
 | [Debugging](docs/DEBUGGING.md)       | environment variables, frame dumps, how to test changes |
 | [Status](docs/STATUS.md)             | what works, what does not, ideas                        |

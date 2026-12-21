@@ -9,6 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "display.h"
+#include "coop.h"
 #include "rt.h"
 #include "input.h"
 #include "paths.h"
@@ -344,6 +345,8 @@ static void present_dump(SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 
     SDL_ReleaseGPUTexture(dev, t);
 }
 
+static double view_shape;                                  /* width / height of view 0's area, from the last present */
+double display_view_shape(void) { return __atomic_load_n((volatile double *)&view_shape, __ATOMIC_RELAXED); }
 /* Main thread: draw the visible views to the window. */
 static void present_now(void) {
     load_quality();
@@ -355,6 +358,7 @@ static void present_now(void) {
     SDL_GPUTexture *sw = NULL;
     Uint32 sw_w = 0, sw_h = 0;
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &sw, &sw_w, &sw_h) || !sw) { SDL_SubmitGPUCommandBuffer(c); return; }
+    { double ax, ay, aw, ah; view_area(0, sw_w, sw_h, &ax, &ay, &aw, &ah); if (ah > 0) view_shape = aw / ah; }
     pthread_mutex_lock(&front_lock);
     int nv = split_mode ? 2 : 1;
     SDL_GPUTexture *shown[NVIEWS] = { 0 };
@@ -549,10 +553,10 @@ void display_main_loop(void (*start_guest)(void)) {
     SDL_ShowWindow(window);
     SDL_RaiseWindow(window);
     if (cfg.fullscreen) SDL_SetWindowFullscreen(window, true);
-    if (getenv("STW_SPLIT")) {                       /* split screen (developer switch until a second player exists): h = top / bottom, v = side by side */
+    if (getenv("STW_SPLIT")) {                       /* split screen: h = top / bottom, v = side by side */
         const char *m = getenv("STW_SPLIT");
         split_mode = m[0] == 'v' ? DISPLAY_SPLIT_VERTICAL : m[0] == 'h' ? DISPLAY_SPLIT_HORIZONTAL : DISPLAY_SPLIT_OFF;
-    }
+    } else if (coop_enabled()) split_mode = DISPLAY_SPLIT_HORIZONTAL;   /* two players: top / bottom by default */
     if (getenv("STW_TESTPATTERN")) { pthread_t th; pthread_create(&th, NULL, test_pattern, NULL); pthread_detach(th); }
     else {
         input_set_mouselook(1);

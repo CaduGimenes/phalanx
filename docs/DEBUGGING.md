@@ -59,8 +59,19 @@ without the game.
 ## Split screen
 
 `STW_SPLIT=h` (top / bottom) or `STW_SPLIT=v` (side by side) shows two views, one per half of the window; each keeps its own shape
-(`display_set_view`, `display_set_aspect`, `runtime/display.h`). Nothing in the game draws view 2 yet. `STW_TESTPATTERN=1` starts without the
-game and presents a moving test picture in each view (with `STW_NOLAUNCHER=1`, and `STW_WINSIZE=1280x720` to free the window shape).
+(`display_set_view`, `display_set_aspect`, `runtime/display.h`). Two-player co-op (`STW_COOP=1`, [COOP.md](COOP.md)) draws view 2 and splits
+top / bottom unless `STW_SPLIT` says otherwise. `STW_TESTPATTERN=1` starts without the game and presents a moving test picture in each view
+(with `STW_NOLAUNCHER=1`, and `STW_WINSIZE=1280x720` to free the window shape).
+
+A co-op run with a scripted second controller, saving a few shots of the split screen:
+
+```sh
+STW_COOP=1 STW_NOLAUNCHER=1 STW_FPS=1 STW_QUITAFTER=80 \
+STW_SCRIPT="22:start;27:a;31:a;35:a;39:a;43:a;47:a;51:a;55:a;59:a;66:l_right*4" STW_SCRIPT2="66:l_left*4;71:r_left*2" \
+STW_PRESENTDUMP=3400 STW_PRESENTDUMP_EVERY=180 STW_PRESENTDUMP_PATH=/tmp/coop_%03d.ppm ./build/stw
+```
+
+Co-op uses the function-entry hook, so `STW_FNTRACE` is ignored while it is on.
 
 ## Controllers
 

@@ -20,5 +20,9 @@ void display_set_aspect(double aspect);   /* shape of the picture about to be pr
 enum { DISPLAY_SPLIT_OFF, DISPLAY_SPLIT_HORIZONTAL, DISPLAY_SPLIT_VERTICAL };   /* horizontal = top / bottom halves, vertical = left / right */
 void display_set_split(int mode);
 int display_split(void);
+double display_view_shape(void);           /* width / height of a view's area in the window (0 before the first present) */
+void display_set_game_aspect(double a);    /* the game is drawing for this aspect ratio (0: the normal 4:3 or 16:9) */
+double display_game_aspect(void);
+void display_tag_buffer(uint32_t addr, int view);   /* the frame buffer at addr shows that view (co-op split screen) */
 void display_set_view(int view);          /* vblank thread: the view (0 or 1) that the following presents and display_set_aspect go to */
 #endif
