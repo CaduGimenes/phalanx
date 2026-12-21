@@ -245,7 +245,7 @@ const char *stw_pad_name(int port) {
     pthread_mutex_unlock(&slot_lock);
     return buf[port];
 }
-unsigned stw_pad_port_mask(void) { int n = stw_pad_count(); return 1u | ((1u << n) - 1); }
+unsigned stw_pad_port_mask(void) { int n = stw_pad_count(); return 1u | ((1u << n) - 1) | (getenv("STW_SCRIPT2") ? 2u : 0u); }   /* STW_SCRIPT2: a scripted second controller */
 int stw_pad_changes(unsigned *ins, unsigned *rem) {
     static unsigned reported;
     unsigned cur = stw_pad_port_mask();

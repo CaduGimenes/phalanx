@@ -47,11 +47,16 @@ uint32_t lib_XInputGetCapabilities(CPU *c, const uint32_t *a) {
 /* XINPUT_STATE { DWORD dwPacketNumber; XINPUT_GAMEPAD { WORD wButtons; BYTE bAnalogButtons[8];
  *   SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; } } = 22 bytes. */
 /* STW_SCRIPT="8:start;12:a;14:down" presses each button for 0.3 s at the given second after startup
- * (debugging aid for driving the menus without a keyboard). Buttons: start back a b x y up down left right. */
-static void scripted_input(PadState *p) {
-    static const char *script;
+ * (debugging aid for driving the menus without a keyboard). Buttons: start back a b x y up down left right.
+ * STW_SCRIPT2 does the same for port 2 (a second controller, for co-op), on the same clock and without the mouse tokens. */
+static void scripted_input(PadState *p, int port) {
+    static const char *scripts[2];
     static struct timespec t0;
-    if (!script) { script = getenv("STW_SCRIPT") ? getenv("STW_SCRIPT") : ""; clock_gettime(CLOCK_MONOTONIC, &t0); }
+    static int started;
+    const char *script;
+    if (!started) { started = 1; clock_gettime(CLOCK_MONOTONIC, &t0); }
+    if (!scripts[port]) scripts[port] = getenv(port ? "STW_SCRIPT2" : "STW_SCRIPT") ? getenv(port ? "STW_SCRIPT2" : "STW_SCRIPT") : "";
+    script = scripts[port];
     if (!*script) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -101,7 +106,7 @@ static void scripted_input(PadState *p) {
         else if (!strcmp(name, "r_up")) p->ry = 30000;
         else if (!strcmp(name, "r_down")) p->ry = -30000;
     }
-    input_script_mouse(p, m_l, m_r, m_shift, m_dx, m_dy);   /* every poll: the look controller pays out owed rotation after the token ends */
+    if (port == 0) input_script_mouse(p, m_l, m_r, m_shift, m_dx, m_dy);   /* every poll: the look controller pays out owed rotation after the token ends */
 }
 
 uint32_t lib_XInputGetState(CPU *c, const uint32_t *a) {      /* (HANDLE, XINPUT_STATE *) */
@@ -109,8 +114,9 @@ uint32_t lib_XInputGetState(CPU *c, const uint32_t *a) {      /* (HANDLE, XINPUT
     PadState p;
     memset(&p, 0, sizeof p);
     int port = a[0] >= PAD_HANDLE_BASE && a[0] < PAD_HANDLE_BASE + 4 ? (int)(a[0] - PAD_HANDLE_BASE) : 0;
-    if (input_poll_port(port, &p)) return ERROR_DEVICE_NOT_CONNECTED;       /* a controller was unplugged */
-    if (port == 0) scripted_input(&p);
+    if (port == 1 && getenv("STW_SCRIPT2")) { memset(&p, 0, sizeof p); scripted_input(&p, 1); }   /* STW_SCRIPT2: port 2 runs a script */
+    else if (input_poll_port(port, &p)) return ERROR_DEVICE_NOT_CONNECTED;       /* a controller was unplugged */
+    if (port == 0) scripted_input(&p, 0);
     if (rt_trace_fn == 3) {                                 /* function histogram: pad changes per port, and who asks for each port */
         static PadState seen[4];
         static uint32_t callers[4][8];

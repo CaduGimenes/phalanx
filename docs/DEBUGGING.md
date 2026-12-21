@@ -8,6 +8,7 @@ Everything is controlled by environment variables; run from the project folder.
 | --- | --- |
 | `STW_HEADLESS=1` | no window; the guest runs on the main thread (use with the dump options below) |
 | `STW_SCRIPT="30:start;36:a;50:l_up*3"` | scripted pad input: `second:button[*seconds]`. Buttons: `start back a b x y up down left right l_up l_down l_left l_right r_left r_right r_up r_down lt rt white black lclick rclick shift s_up s_down mdx=<px> rx=<n> ry=<n>` |
+| `STW_SCRIPT2="66:l_left*4;70:x"` | the same for controller 2 (co-op), on the same clock; it shows as connected. No mouse tokens |
 | `STW_QUITAFTER=<s>` | quit after that many seconds (windowed runs) |
 | `STW_NOLAUNCHER=1` | skip the launcher |
 | `STW_HOME`, `STW_GAME` | data directory / game folder |
