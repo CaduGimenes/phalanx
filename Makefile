@@ -65,6 +65,9 @@ all: $(BUILD)/stw
 
 $(IMGUI)/imgui.cpp:
 	scripts/fetch_imgui.sh
+# The other ImGui sources come with imgui.cpp; without a rule of their own a parallel first build stops before they are fetched.
+$(filter-out $(IMGUI)/imgui.cpp,$(filter $(IMGUI)/%,$(UI_SRCS))): $(IMGUI)/imgui.cpp
+	@:
 
 $(OBJ)/%.o: %.cpp $(IMGUI)/imgui.cpp runtime/launcher.h runtime/input.h runtime/pad.h
 	@mkdir -p $(dir $@)
