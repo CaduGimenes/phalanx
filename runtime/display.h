@@ -15,4 +15,10 @@ void display_present(uint32_t fb, uint32_t pitch, uint32_t width, uint32_t heigh
 void display_present_tex(void *gpu_texture, uint32_t width, uint32_t height);   /* a GPU texture (SDL_GPUTexture) shown as is */
 void display_present_ptr(const void *px, uint32_t pitch, uint32_t width, uint32_t height);   /* host-memory pixels (BGRA) */
 void display_set_aspect(double aspect);   /* shape of the picture about to be presented: 4/3, or 16/9 for the widescreen game picture */
+
+/* Split screen: up to two views (one per player), each presented on its own and shown in its half of the window. */
+enum { DISPLAY_SPLIT_OFF, DISPLAY_SPLIT_HORIZONTAL, DISPLAY_SPLIT_VERTICAL };   /* horizontal = top / bottom halves, vertical = left / right */
+void display_set_split(int mode);
+int display_split(void);
+void display_set_view(int view);          /* vblank thread: the view (0 or 1) that the following presents and display_set_aspect go to */
 #endif

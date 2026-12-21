@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include "sha.h"
 #include "kernel.h"
+#include "fnhist.h"
 #include "gametables.h"
 #include "display.h"
 
@@ -511,7 +512,7 @@ void rt_out(int size, uint16_t port, uint32_t value) {
     if (port_trace) fprintf(stderr, "[port] out%d %#x <- %#x\n", size * 8, port, value);
 }
 
-int rt_trace_fn;                                       /* 1 = print every entry, 2 = ring buffer per thread */
+int rt_trace_fn;                                       /* 1 = print every entry, 2 = ring buffer per thread, 3 = histogram (fnhist.c) */
 #define RING 64
 typedef struct { uint32_t fn[RING]; uint32_t n; uint32_t esp; } Ring;
 static __thread Ring *my_ring;
@@ -525,6 +526,7 @@ void rt_trace_enter(CPU *c, uint32_t fn) {
         for (int i = 0; i < 10; i++) fprintf(stderr, " %#x", LD32(c->esp + 4 + 4 * i));
         fprintf(stderr, "\n");
     }
+    if (rt_trace_fn == 3) { fnhist_hit(fn); return; }
     if (rt_trace_fn == 1) {
         fprintf(stderr, "[fn] %#x esp=%#x ecx=%#x edx=%#x args=%#x %#x %#x\n", fn, c->esp, c->ecx, c->edx, LD32(c->esp + 4), LD32(c->esp + 8), LD32(c->esp + 12));
         return;

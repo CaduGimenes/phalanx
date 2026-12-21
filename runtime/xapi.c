@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "fnhist.h"
 #include "lib.h"
 #include "kernel.h"
 #include "input.h"
@@ -104,13 +105,26 @@ static void scripted_input(PadState *p) {
 }
 
 uint32_t lib_XInputGetState(CPU *c, const uint32_t *a) {      /* (HANDLE, XINPUT_STATE *) */
-    (void)c;
     static uint32_t packet;
     PadState p;
     memset(&p, 0, sizeof p);
     int port = a[0] >= PAD_HANDLE_BASE && a[0] < PAD_HANDLE_BASE + 4 ? (int)(a[0] - PAD_HANDLE_BASE) : 0;
     if (input_poll_port(port, &p)) return ERROR_DEVICE_NOT_CONNECTED;       /* a controller was unplugged */
     if (port == 0) scripted_input(&p);
+    if (rt_trace_fn == 3) {                                 /* function histogram: pad changes per port, and who asks for each port */
+        static PadState seen[4];
+        static uint32_t callers[4][8];
+        uint32_t ret = LD32(c->esp);
+        for (int i = 0; i < 8; i++) {
+            if (callers[port][i] == ret) break;
+            if (!callers[port][i]) { callers[port][i] = ret; fnhist_event("caller XInputGetState port=%d from=%x", port, ret); break; }
+        }
+        if (memcmp(&p, &seen[port], sizeof p)) {
+            fnhist_event("pad port=%d btn=%02x A=%d B=%d X=%d Y=%d blk=%d wht=%d LT=%d RT=%d L=%d,%d R=%d,%d", port, p.buttons, p.analog[0],
+                         p.analog[1], p.analog[2], p.analog[3], p.analog[4], p.analog[5], p.analog[6], p.analog[7], p.lx, p.ly, p.rx, p.ry);
+            seen[port] = p;
+        }
+    }
     {                                                       /* windowed runs: trace pad changes (and the scene flag) to /tmp/stw_input.log */
         static PadState seen;
         if (memcmp(&p, &seen, sizeof p)) {

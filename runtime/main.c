@@ -19,6 +19,7 @@
 #include "nv2a.h"
 #include "gametables.h"
 #include "display.h"
+#include "fnhist.h"
 
 uint8_t *G;
 
@@ -181,7 +182,11 @@ static int load_game_image(int argc, char **argv) {
         if (!found) { fprintf(stderr, "stw: import of unknown kernel ordinal %u\n", ord); return 2; }
     }
 
-    if (getenv("STW_FNTRACE")) rt_trace_fn = strcmp(getenv("STW_FNTRACE"), "ring") ? 1 : 2;
+    if (getenv("STW_FNTRACE")) {
+        const char *m = getenv("STW_FNTRACE");
+        rt_trace_fn = !strcmp(m, "hist") ? 3 : !strcmp(m, "ring") ? 2 : 1;
+        if (rt_trace_fn == 3) fnhist_start();
+    }
     if (getenv("STW_DUMPAFTER")) {                            /* debugging aid: dump the rings after N seconds and exit */
         pthread_t th;
         pthread_create(&th, NULL, dump_after, (void *)(uintptr_t)atoi(getenv("STW_DUMPAFTER")));

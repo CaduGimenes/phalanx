@@ -36,9 +36,29 @@ Everything is controlled by environment variables; run from the project folder.
 
 ## Kernel and CPU
 
-`STW_TRACE` (kernel calls), `STW_FILETRACE`, `STW_LIBTRACE`, `STW_INTTRACE`, `STW_MMIOTRACE`, `STW_PORTTRACE`, `STW_FNTRACE=1|ring` with
+`STW_TRACE` (kernel calls), `STW_FILETRACE`, `STW_LIBTRACE`, `STW_INTTRACE`, `STW_MMIOTRACE`, `STW_PORTTRACE`, `STW_FNTRACE=1|ring|hist` with
 `STW_DUMPAFTER=<s>`, `STW_TRACEFN=<addr>`, `STW_WATCH=<guest addr>`, `STW_PROTECT=<addr>`, `STW_STALLDUMP` (what every thread waits on when
 frames stop). `tools/gdis.py <addr> [n]` disassembles guest code.
+
+### Finding the code behind an action
+
+`STW_FNTRACE=hist` counts the entries of every guest function per time window (`STW_FNHIST_MS`, default 500 ms) and writes them, with every
+pad change per port and every new caller of `XInputGetState`, to `<data dir>/fnhist.log` (`STW_FNHIST=<file>` overrides). Then:
+
+```sh
+tools/fnhist.py fnhist.log events            # the time line: when each button went down, on which port
+tools/fnhist.py fnhist.log diff 10-15 20-25  # functions that run only (or much more) while doing the action in 20-25 s
+```
+
+Stand still for a few seconds, then repeat one action (attack, jump, turn the camera) for a few more; the `diff` of the two ranges is a short
+list of candidates. This is how the player, camera and ally code is meant to be found for split screen. `tests/fnhist_test.c` checks the tool
+without the game.
+
+## Split screen
+
+`STW_SPLIT=h` (top / bottom) or `STW_SPLIT=v` (side by side) shows two views, one per half of the window; each keeps its own shape
+(`display_set_view`, `display_set_aspect`, `runtime/display.h`). Nothing in the game draws view 2 yet. `STW_TESTPATTERN=1` starts without the
+game and presents a moving test picture in each view (with `STW_NOLAUNCHER=1`, and `STW_WINSIZE=1280x720` to free the window shape).
 
 ## Controllers
 

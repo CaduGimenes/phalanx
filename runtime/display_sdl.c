@@ -24,16 +24,25 @@ static void (*guest_start)(void);
 static Uint32 frame_event;
 static int frame_pending;                                   /* a frame event is queued (atomic) */
 
+/* Views: the pictures the window shows. One normally; two in split screen (STW_SPLIT), one per player, placed in the two halves of the window.
+ * The vblank thread presents into the current view (display_set_view); the main thread draws every visible view. */
+#define NVIEWS 2
+typedef struct {
+    SDL_GPUTexture *tex;                                   /* the latest picture, at the size it was rendered */
+    uint32_t w, h, filters;
+    double aspect;                                         /* its shape: 4/3, or 16/9 for the widescreen game picture */
+} View;
 static pthread_mutex_t front_lock = PTHREAD_MUTEX_INITIALIZER;
-static SDL_GPUTexture *front;                              /* the latest picture, at the size it was rendered */
-static uint32_t front_w, front_h, front_filters;
+static View views[NVIEWS] = { { .aspect = 4.0 / 3.0 }, { .aspect = 4.0 / 3.0 } };
+static int cur_view;                                       /* the view the next present goes to (vblank thread) */
+static int split_mode;                                     /* DISPLAY_SPLIT_* */
 static SDL_GPUTransferBuffer *ptr_tb;                      /* upload buffer for pictures that come from guest memory */
 static uint32_t ptr_tb_size;
 
 static SDL_GPUGraphicsPipeline *pso_present, *pso_fxaa, *pso_cas;
 static SDL_GPUSampler *smp_linear;
-static SDL_GPUTexture *filt_tex[2];
-static uint32_t filt_w[2], filt_h[2];
+static SDL_GPUTexture *filt_tex[NVIEWS][2];
+static uint32_t filt_w[NVIEWS][2], filt_h[NVIEWS][2];
 static int q_fxaa, q_sharpen;
 static int show_fps;
 
@@ -182,18 +191,20 @@ static int mods_of(SDL_Keymod m) {
 static int mouse_button(Uint8 b) { return b == SDL_BUTTON_LEFT ? 0 : b == SDL_BUTTON_RIGHT ? 1 : b == SDL_BUTTON_MIDDLE ? 2 : b == SDL_BUTTON_X1 ? 3 : 4; }
 
 /* ---- presenting ---- */
-static double present_aspect = 4.0 / 3.0;
-void display_set_aspect(double a) { present_aspect = a; }
-static SDL_GPUTexture *scratch(int slot, uint32_t w, uint32_t h) {
-    if (!filt_tex[slot] || filt_w[slot] != w || filt_h[slot] != h) {
-        if (filt_tex[slot]) SDL_ReleaseGPUTexture(dev, filt_tex[slot]);
+void display_set_aspect(double a) { pthread_mutex_lock(&front_lock); views[cur_view].aspect = a; pthread_mutex_unlock(&front_lock); }
+void display_set_view(int v) { if (v >= 0 && v < NVIEWS) cur_view = v; }
+void display_set_split(int mode) { split_mode = mode; }
+int display_split(void) { return split_mode; }
+static SDL_GPUTexture *scratch(int view, int slot, uint32_t w, uint32_t h) {
+    if (!filt_tex[view][slot] || filt_w[view][slot] != w || filt_h[view][slot] != h) {
+        if (filt_tex[view][slot]) SDL_ReleaseGPUTexture(dev, filt_tex[view][slot]);
         SDL_GPUTextureCreateInfo ti = { .type = SDL_GPU_TEXTURETYPE_2D, .format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
                                         .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, .width = w, .height = h,
                                         .layer_count_or_depth = 1, .num_levels = 1 };
-        filt_tex[slot] = SDL_CreateGPUTexture(dev, &ti);
-        filt_w[slot] = w; filt_h[slot] = h;
+        filt_tex[view][slot] = SDL_CreateGPUTexture(dev, &ti);
+        filt_w[view][slot] = w; filt_h[view][slot] = h;
     }
-    return filt_tex[slot];
+    return filt_tex[view][slot];
 }
 static void filter_pass(SDL_GPUCommandBuffer *c, SDL_GPUGraphicsPipeline *ps, SDL_GPUTexture *src, SDL_GPUTexture *dst, float strength, int has_param) {
     SDL_GPUColorTargetInfo ct = { .texture = dst, .load_op = SDL_GPU_LOADOP_DONT_CARE, .store_op = SDL_GPU_STOREOP_STORE };
@@ -205,7 +216,13 @@ static void filter_pass(SDL_GPUCommandBuffer *c, SDL_GPUGraphicsPipeline *ps, SD
     SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
     SDL_EndGPURenderPass(rp);
 }
-/* Main thread: draw the front texture to the window. */
+/* The window area of a view: the whole window, or one half of it in split screen (top / bottom, or left / right). */
+static void view_area(int v, double dw, double dh, double *x, double *y, double *w, double *h) {
+    *x = 0; *y = 0; *w = dw; *h = dh;
+    if (split_mode == DISPLAY_SPLIT_HORIZONTAL) { *h = floor(dh / 2); if (v) { *y = *h; *h = dh - *h; } }
+    else if (split_mode == DISPLAY_SPLIT_VERTICAL) { *w = floor(dw / 2); if (v) { *x = *w; *w = dw - *w; } }
+}
+/* Main thread: draw the visible views to the window. */
 static void present_now(void) {
     load_quality();
     SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(dev);
@@ -214,23 +231,30 @@ static void present_now(void) {
     Uint32 sw_w = 0, sw_h = 0;
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &sw, &sw_w, &sw_h) || !sw) { SDL_SubmitGPUCommandBuffer(c); return; }
     pthread_mutex_lock(&front_lock);
-    SDL_GPUTexture *t = front;
-    uint32_t tw = front_w, th = front_h;
-    int filters = front_filters;
-    if (t && filters && (q_fxaa || q_sharpen)) {
-        if (q_fxaa) { SDL_GPUTexture *o = scratch(0, tw, th); filter_pass(c, pso_fxaa, t, o, 0, 0); t = o; }
-        if (q_sharpen) { SDL_GPUTexture *o = scratch(1, tw, th); filter_pass(c, pso_cas, t, o, q_sharpen / 100.f, 1); t = o; }
+    int nv = split_mode ? 2 : 1;
+    SDL_GPUTexture *shown[NVIEWS] = { 0 };
+    for (int v = 0; v < nv; v++) {                           /* the quality filters run on each picture at its own size, before scaling */
+        SDL_GPUTexture *t = views[v].tex;
+        uint32_t tw = views[v].w, th = views[v].h;
+        if (t && views[v].filters && (q_fxaa || q_sharpen)) {
+            if (q_fxaa) { SDL_GPUTexture *o = scratch(v, 0, tw, th); filter_pass(c, pso_fxaa, t, o, 0, 0); t = o; }
+            if (q_sharpen) { SDL_GPUTexture *o = scratch(v, 1, tw, th); filter_pass(c, pso_cas, t, o, q_sharpen / 100.f, 1); t = o; }
+        }
+        shown[v] = t;
     }
     SDL_GPUColorTargetInfo ct = { .texture = sw, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = { 0, 0, 0, 1 } };
     SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(c, &ct, 1, NULL);
-    if (t) {
-        /* keep the picture's shape (4:3, or 16:9 in widescreen mode): bars around it in any other window shape and in full screen */
-        double dw = sw_w, dh = sw_h, a = present_aspect, vw = dw, vh = dh;
+    for (int v = 0; v < nv; v++) {
+        if (!shown[v]) continue;
+        /* keep the picture's shape: bars around it when its area (the window, or a half of it) has another shape */
+        double ax, ay, dw, dh, a = views[v].aspect;
+        view_area(v, sw_w, sw_h, &ax, &ay, &dw, &dh);
+        double vw = dw, vh = dh;
         if (dw / dh > a) vw = dh * a; else vh = dw / a;
-        SDL_GPUViewport vp = { (float)floor((dw - vw) / 2), (float)floor((dh - vh) / 2), (float)vw, (float)vh, 0, 1 };
+        SDL_GPUViewport vp = { (float)floor(ax + (dw - vw) / 2), (float)floor(ay + (dh - vh) / 2), (float)vw, (float)vh, 0, 1 };
         SDL_SetGPUViewport(rp, &vp);
         SDL_BindGPUGraphicsPipeline(rp, pso_present);
-        SDL_GPUTextureSamplerBinding b = { t, smp_linear };
+        SDL_GPUTextureSamplerBinding b = { shown[v], smp_linear };
         SDL_BindGPUFragmentSamplers(rp, 0, &b, 1);
         SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
     }
@@ -256,27 +280,29 @@ static void wake_main(void) {
     e.type = frame_event;
     SDL_PushEvent(&e);
 }
-static void ensure_front(uint32_t w, uint32_t h) {          /* front_lock held */
-    if (front && front_w == w && front_h == h) return;
-    if (front) SDL_ReleaseGPUTexture(dev, front);
+static SDL_GPUTexture *ensure_front(uint32_t w, uint32_t h) {   /* front_lock held: the current view's texture at that size */
+    View *f = &views[cur_view];
+    if (f->tex && f->w == w && f->h == h) return f->tex;
+    if (f->tex) SDL_ReleaseGPUTexture(dev, f->tex);
     SDL_GPUTextureCreateInfo ti = { .type = SDL_GPU_TEXTURETYPE_2D, .format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
                                     .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, .width = w, .height = h,
                                     .layer_count_or_depth = 1, .num_levels = 1 };
-    front = SDL_CreateGPUTexture(dev, &ti);
-    front_w = w; front_h = h;
+    f->tex = SDL_CreateGPUTexture(dev, &ti);
+    f->w = w; f->h = h;
+    return f->tex;
 }
 /* Vblank thread: a GPU texture (a render target's hi texture) shown as is. The renderer's work on it has been submitted (gpu_wait_idle). */
 void display_present_tex(void *tex, uint32_t width, uint32_t height) {
     if (!window || !tex) return;
     pthread_mutex_lock(&front_lock);
-    ensure_front(width, height);
+    SDL_GPUTexture *front = ensure_front(width, height);
     SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(dev);
     SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(c);
     SDL_GPUTextureLocation src = { .texture = tex }, dst = { .texture = front };
     SDL_CopyGPUTextureToTexture(cp, &src, &dst, width, height, 1, true);   /* cycle: a frame still being shown keeps its copy */
     SDL_EndGPUCopyPass(cp);
     SDL_SubmitGPUCommandBuffer(c);
-    front_filters = 1;
+    views[cur_view].filters = 1;
     pthread_mutex_unlock(&front_lock);
     wake_main();
 }
@@ -284,7 +310,7 @@ void display_present_tex(void *tex, uint32_t width, uint32_t height) {
 void display_present_ptr(const void *px, uint32_t pitch, uint32_t width, uint32_t height) {
     if (!window || !width || !height) return;
     pthread_mutex_lock(&front_lock);
-    ensure_front(width, height);
+    SDL_GPUTexture *front = ensure_front(width, height);
     uint32_t need = width * height * 4;
     if (!ptr_tb || ptr_tb_size < need) {
         if (ptr_tb) SDL_ReleaseGPUTransferBuffer(dev, ptr_tb);
@@ -302,13 +328,40 @@ void display_present_ptr(const void *px, uint32_t pitch, uint32_t width, uint32_
     SDL_UploadToGPUTexture(cp, &src, &dst, true);
     SDL_EndGPUCopyPass(cp);
     SDL_SubmitGPUCommandBuffer(c);
-    front_filters = 0;
+    views[cur_view].filters = 0;
     pthread_mutex_unlock(&front_lock);
     wake_main();
 }
 void display_present(uint32_t fb, uint32_t pitch, uint32_t width, uint32_t height, uint32_t format) {
     (void)format;                                    /* 32-bit X8R8G8B8 / A8R8G8B8 only for now */
     display_present_ptr(G + fb, pitch, width, height);
+}
+
+/* Debug (STW_TESTPATTERN=1): no game; a thread presents moving test pictures at 60 Hz, a different one per view, to check the presenter
+ * and split screen without a disc. View 0 is red with "1" bars, view 1 blue; a white bar sweeps across each. */
+static void *test_pattern(void *arg) {
+    (void)arg;
+    static uint32_t px[640 * 480];
+    for (uint64_t n = 0;; n++) {
+        for (int v = 0; v < (split_mode ? 2 : 1); v++) {
+            uint32_t base = v ? 0xFF2040C0u : 0xFFC03020u;
+            int bar = (int)((n * 4 + v * 320) % 640);
+            for (int y = 0; y < 480; y++)
+                for (int x = 0; x < 640; x++) {
+                    uint32_t c = base;
+                    if (x >= bar && x < bar + 24) c = 0xFFFFFFFFu;
+                    else if (((x / 40) + (y / 40)) & 1) c = (base & 0xFEFEFEFEu) >> 1 | 0xFF000000u;
+                    if (x < 4 || y < 4 || x >= 636 || y >= 476) c = 0xFF00FF00u;       /* green frame: the picture's edges must be visible */
+                    for (int k = 0; k <= v; k++) if (y >= 200 && y < 280 && x >= 280 + k * 50 && x < 300 + k * 50) c = 0xFFFFFF00u;   /* 1 or 2 yellow bars */
+                    px[y * 640 + x] = c;
+                }
+            display_set_view(v);
+            display_set_aspect(v ? 16.0 / 9.0 : 4.0 / 3.0);
+            display_present_ptr(px, 640 * 4, 640, 480);
+        }
+        SDL_Delay(16);
+    }
+    return NULL;
 }
 
 /* ---- the window and its event loop ---- */
@@ -383,8 +436,15 @@ void display_main_loop(void (*start_guest)(void)) {
     SDL_ShowWindow(window);
     SDL_RaiseWindow(window);
     if (cfg.fullscreen) SDL_SetWindowFullscreen(window, true);
-    input_set_mouselook(1);
-    guest_start();                                   /* the window exists: start the guest */
+    if (getenv("STW_SPLIT")) {                       /* split screen (developer switch until a second player exists): h = top / bottom, v = side by side */
+        const char *m = getenv("STW_SPLIT");
+        split_mode = m[0] == 'v' ? DISPLAY_SPLIT_VERTICAL : m[0] == 'h' ? DISPLAY_SPLIT_HORIZONTAL : DISPLAY_SPLIT_OFF;
+    }
+    if (getenv("STW_TESTPATTERN")) { pthread_t th; pthread_create(&th, NULL, test_pattern, NULL); pthread_detach(th); }
+    else {
+        input_set_mouselook(1);
+        guest_start();                               /* the window exists: start the guest */
+    }
     Uint64 quit_at = getenv("STW_QUITAFTER") ? SDL_GetTicks() + (Uint64)(atof(getenv("STW_QUITAFTER")) * 1000) : 0;
     for (;;) {
         SDL_Event e;
