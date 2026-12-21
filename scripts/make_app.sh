@@ -72,7 +72,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Public domain (Unlicense) code; contains no game code or assets. You need your own game disc.</string>
+  <key>NSHumanReadableCopyright</key><string>MIT-licensed code; contains no game code or assets. You need your own game disc.</string>
 </dict>
 </plist>
 PLIST

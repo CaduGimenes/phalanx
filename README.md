@@ -12,7 +12,7 @@
   <img alt="macOS" src="https://img.shields.io/badge/macOS-untested-8a8a8a?style=for-the-badge&logo=apple&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-in%20progress-8a8a8a?style=for-the-badge&logo=windows&logoColor=white">
   <img alt="SDL3" src="https://img.shields.io/badge/graphics-SDL__GPU-8a8a8a?style=for-the-badge">
-  <a href="LICENSE"><img alt="License: Unlicense" src="https://img.shields.io/badge/license-Unlicense-2ea44f?style=for-the-badge"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -170,8 +170,8 @@ _check the picture, not only the numbers_.
 
 ## 📄 License
 
-The code in this repository is released into the **public domain** under the [Unlicense](LICENSE). That covers this repository's code only, never
-the game. Third-party material and how it is used is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+Phalanx is released under the [MIT License](LICENSE). The upstream code it is based on was released into the public domain (Unlicense) by
+ze-castro and remains so. The license covers this repository's code only, never the game. Third-party material and how it is used is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ---
 
