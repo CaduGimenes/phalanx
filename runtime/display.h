@@ -8,10 +8,11 @@ void display_set_mode(uint32_t mode, uint32_t format, uint32_t pitch, uint32_t f
 void display_vblank(void);                           /* once per vertical blank: present the scanout buffer */
 void display_set_start(uint32_t fb);                 /* PCRTC_START changed: a flip */
 
-/* Host side (display_metal.m) */
+/* Host side (display_sdl.c) */
 void display_main_loop(void (*start_guest)(void));  /* runs on the main thread, never returns */
+void *display_window(void);                         /* the SDL_Window, NULL before it exists */
 void display_present(uint32_t fb, uint32_t pitch, uint32_t width, uint32_t height, uint32_t format);
-void display_present_tex(void *mtl_texture, uint32_t width, uint32_t height);   /* a GPU texture (id<MTLTexture>) shown as is */
+void display_present_tex(void *gpu_texture, uint32_t width, uint32_t height);   /* a GPU texture (SDL_GPUTexture) shown as is */
 void display_present_ptr(const void *px, uint32_t pitch, uint32_t width, uint32_t height);   /* host-memory pixels (BGRA) */
 void display_set_aspect(double aspect);   /* shape of the picture about to be presented: 4/3, or 16/9 for the widescreen game picture */
 #endif

@@ -10,7 +10,7 @@
 /* Keyboard / mouse actions; each is bound to one key or mouse button (editable in the launcher). */
 enum { ACT_FORWARD, ACT_BACK, ACT_LEFT, ACT_RIGHT, ACT_WALK, ACT_JUMP, ACT_INTERACT, ACT_ATTACK1, ACT_ATTACK2, ACT_SHIELD, ACT_RAGE1, ACT_RAGE2,
        ACT_ACCEPT, ACT_PAUSE, ACT_SELECT, ACT_NAV_UP, ACT_NAV_DOWN, ACT_NAV_LEFT, ACT_NAV_RIGHT, ACT_BLACK, ACT_WHITE, ACT_RTRIGGER, ACT_START, STW_NACTIONS };
-typedef struct { int kind, code, mods; } StwBinding;       /* kind: 0 none, 1 key (macOS key code), 2 mouse button (0 left, 1 right, 2+ other) */
+typedef struct { int kind, code, mods; } StwBinding;       /* kind: 0 none, 1 key (SDL scancode), 2 mouse button (0 left, 1 right, 2+ other) */
 const char *stw_action_name(int action);
 const char *stw_key_name(int keycode);
 StwBinding stw_binding_get(int action);
@@ -39,7 +39,7 @@ StwSettings stw_settings_get(void);
 void stw_settings_put(const StwSettings *c);       /* clamps and saves */
 double input_sensitivity(void);                  /* camera sensitivity: full stick per 1/x pixels per poll */
 int input_mouselook(void);                       /* mouse look active (cursor captured) */
-void input_set_mouselook(int on);                /* main thread only: captures / releases the cursor */
+void input_set_mouselook(int on);                /* main thread only: captures / releases the cursor (SDL relative mouse mode) */
 void input_look_reset(void);
 /* Merges mouse state into a pad (used by input_poll and by the STW_SCRIPT driver: dx in pixels per poll, zoom = stick amount). */
 void input_script_mouse(PadState *p, int left, int right, int shift, double dx, double zoom);

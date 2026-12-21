@@ -27,9 +27,11 @@ runtime/*.c, *.m  (the "console")  ───────────────
 | --- | --- |
 | `main.c`, `kernel.c`, `kobj.c`, `kfile.c` | loader, kernel calls (`k_<Export>`), threads, events, timers, DPCs, the NT-path file system, the guest heap |
 | `nv2a.c` | the GPU: MMIO registers, the push-buffer reader thread, objects, kelvin methods, interrupts, flip pacing, vblank |
-| `vsh.c`, `psh.c` | NV2A vertex programs and register combiners translated to Metal Shading Language |
-| `gpu_metal.m` | Metal renderer: render targets as textures, depth/stencil, scaling, batching, texture decoding and caching |
-| `display*.c/.m` | scan-out, the Cocoa window, the launcher, the video overlay |
+| `vsh.c`, `psh.c` | NV2A vertex programs and register combiners translated to GLSL 450 |
+| `shader.c` | GLSL -> SPIR-V at run time (glslang); on macOS SPIR-V -> MSL (SPIRV-Cross) |
+| `gpu_sdl.c` | SDL_GPU renderer (Vulkan, Metal, D3D12): render targets as textures mirrored to guest RAM on demand, depth/stencil, scaling, batching, texture decoding and caching |
+| `display.c`, `display_sdl.c` | scan-out, the SDL window and presenter (FXAA, sharpening), the video overlay |
+| `launcher.cpp` | the start-up launcher (Dear ImGui) |
 | `audio.c` | DirectSound buffers/streams mixed in software to CoreAudio (Xbox ADPCM decoder included) |
 | `input.m`, `xapi.c` | keyboard/mouse bindings and game controllers presented as XInput state |
 | `xiso.c`, `paths.c` | reading disc images, data directory and game-root handling |
@@ -40,6 +42,6 @@ go through `mmio_write()`.
 
 ## Frame flow
 
-The game builds a push buffer; writing `DMA_PUT` wakes the pusher thread, which decodes commands. Draw commands are batched into Metal
+The game builds a push buffer; writing `DMA_PUT` wakes the pusher thread, which decodes commands. Draw commands are batched into SDL_GPU
 command buffers (one render target at a time); fences, semaphores and software-method interrupts are signalled in order. A 60 Hz timer plays
 the vblank: it raises the interrupt the game's driver expects, performs the flip and presents the scan-out surface.

@@ -1,6 +1,7 @@
 # Status
 
-Tested with the PAL release (`default.xbe`, XDK build 5849) on an Apple M4.
+Tested with the PAL release (`default.xbe`, XDK build 5849) on an Apple M4 with the original Metal renderer. The SDL3 / SDL_GPU port (Linux, macOS,
+Windows) builds and runs its launcher, but has not been played with the game yet.
 
 ## Works
 
@@ -26,5 +27,6 @@ internal resolution scaling, anisotropic filtering, stencil shadows, bump-mapped
 * Controller rumble, controller remapping UI, gyro-free aim assist options.
 * A `.app` bundle and a notarised release that builds from the user's disc on first launch.
 * Save states, input recording/replay for regression tests (the scripted-input system is the start of it).
-* A Linux/Windows renderer (Vulkan) now that the NV2A model is separate from Metal.
+* Windows: the guest memory map in `main.c` (`mmap`, `shm_open`, POSIX signals) needs a `VirtualAlloc` / `CreateFileMapping` version.
+* Split screen and online co-op.
 * A regression suite that plays scripted runs and compares frames.

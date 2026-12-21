@@ -9,8 +9,7 @@
 #include <time.h>
 #include <pthread.h>
 #include <unistd.h>
-#include <CommonCrypto/CommonDigest.h>
-#include <CommonCrypto/CommonHMAC.h>
+#include "sha.h"
 #include "kernel.h"
 #include "gametables.h"
 #include "display.h"
@@ -450,28 +449,28 @@ uint32_t k_RtlTimeFieldsToTime(CPU *c, const uint32_t *a) {        /* PTIME_FIEL
 }
 
 /* ---- crypto: SHA-1 and HMAC-SHA1, as the XDK's XcSHA* / XcHMAC (the game signs and checks save data with them) ---- */
-uint32_t k_XcSHAInit(CPU *c, const uint32_t *a) {                  /* UCHAR *pbSHAContext (116 bytes; CC_SHA1_CTX fits) */
+uint32_t k_XcSHAInit(CPU *c, const uint32_t *a) {                  /* UCHAR *pbSHAContext (116 bytes; StwSha1 fits) */
     (void)c;
-    CC_SHA1_Init((CC_SHA1_CTX *)(G + a[0]));
+    stw_sha1_init((StwSha1 *)(G + a[0]));
     return 0;
 }
 uint32_t k_XcSHAUpdate(CPU *c, const uint32_t *a) {                /* ctx, input, length */
     (void)c;
-    CC_SHA1_Update((CC_SHA1_CTX *)(G + a[0]), G + a[1], a[2]);
+    stw_sha1_update((StwSha1 *)(G + a[0]), G + a[1], a[2]);
     return 0;
 }
 uint32_t k_XcSHAFinal(CPU *c, const uint32_t *a) {                 /* ctx, digest (20 bytes) */
     (void)c;
-    CC_SHA1_Final(G + a[1], (CC_SHA1_CTX *)(G + a[0]));
+    stw_sha1_final((StwSha1 *)(G + a[0]), G + a[1]);
     return 0;
 }
 uint32_t k_XcHMAC(CPU *c, const uint32_t *a) {                     /* key, keylen, input1, len1, input2, len2, digest: HMAC-SHA1(key, input1 || input2) */
     (void)c;
-    CCHmacContext h;
-    CCHmacInit(&h, kCCHmacAlgSHA1, G + a[0], a[1]);
-    if (a[2] && a[3]) CCHmacUpdate(&h, G + a[2], a[3]);
-    if (a[4] && a[5]) CCHmacUpdate(&h, G + a[4], a[5]);
-    CCHmacFinal(&h, G + a[6]);
+    StwHmacSha1 h;
+    stw_hmac_sha1_init(&h, G + a[0], a[1]);
+    if (a[2] && a[3]) stw_hmac_sha1_update(&h, G + a[2], a[3]);
+    if (a[4] && a[5]) stw_hmac_sha1_update(&h, G + a[4], a[5]);
+    stw_hmac_sha1_final(&h, G + a[6]);
     return 0;
 }
 uint32_t k_RtlRaiseException(CPU *c, const uint32_t *a) {

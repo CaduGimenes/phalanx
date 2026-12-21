@@ -5,8 +5,8 @@
  * handled here: every buffer / stream becomes a voice that the mixer renders at 48 kHz stereo straight from guest
  * memory (the game streams music by rewriting a looping ring while it plays, so data is never copied).
  *
- * The mixer is a plain function, audio_mix(); it is driven by a CoreAudio render callback, or by a pacing thread
- * when there is no output device (STW_HEADLESS, or CoreAudio unavailable) so voice positions advance in real
+ * The mixer is a plain function, audio_mix(); it is driven by an SDL audio stream callback, or by a pacing thread
+ * when there is no output device (STW_HEADLESS, or no audio device) so voice positions advance in real
  * time either way. Debug knobs: STW_AUDIODUMP=<file.wav> writes whatever is mixed; STW_AUDIOTRACE=1 logs the API traffic
  * with the audio clock; STW_AUDIOSAVE=<prefix> saves the raw data of each streaming ring when it starts playing;
  * STW_NOAUDIO=1 keeps the mixer on its timer thread instead of opening the output device. */
@@ -17,7 +17,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include <AudioToolbox/AudioToolbox.h>
+#include <SDL3/SDL.h>
 #include "kernel.h"
 #include "lib.h"
 
@@ -312,18 +312,25 @@ void audio_mix(float *out, int n) {
 }
 
 /* ---- output ---- */
-static OSStatus render_cb(void *ref, AudioUnitRenderActionFlags *fl, const AudioTimeStamp *ts, UInt32 bus, UInt32 frames, AudioBufferList *io) {
-    (void)ref; (void)fl; (void)ts; (void)bus;
-    audio_mix((float *)io->mBuffers[0].mData, (int)frames);
-    return noErr;
+/* SDL asks for `additional` more bytes of interleaved stereo float: mix exactly that much (in chunks) and hand it over. */
+static void SDLCALL render_cb(void *ref, SDL_AudioStream *st, int additional, int total) {
+    (void)ref; (void)total;
+    static float buf[1024 * 2];
+    int frames = additional / (int)(2 * sizeof(float));
+    while (frames > 0) {
+        int n = frames < 1024 ? frames : 1024;
+        audio_mix(buf, n);
+        SDL_PutAudioStreamData(st, buf, n * 2 * (int)sizeof(float));
+        frames -= n;
+    }
 }
 static void *pace_thread(void *arg) {                      /* no output device: mix in real time anyway */
     (void)arg;
     static float buf[480 * 2];
-    uint64_t next = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t next = SDL_GetTicksNS();
     for (;;) {
         next += 10 * 1000 * 1000;
-        uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        uint64_t now = SDL_GetTicksNS();
         if (next > now) {
             struct timespec t = { (time_t)((next - now) / 1000000000ull), (long)((next - now) % 1000000000ull) };
             nanosleep(&t, NULL);
@@ -346,22 +353,16 @@ static void audio_init(void) {
     pthread_detach(th);
     int device = 0;
     if (!getenv("STW_HEADLESS") && !getenv("STW_NOAUDIO")) {
-        AudioComponentDescription d = { kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0 };
-        AudioComponent comp = AudioComponentFindNext(NULL, &d);
-        AudioUnit unit;
-        AudioStreamBasicDescription f = { RATE, kAudioFormatLinearPCM, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, 8, 1, 8, 2, 32, 0 };
-        AURenderCallbackStruct cb = { render_cb, NULL };
-        if (comp && AudioComponentInstanceNew(comp, &unit) == noErr &&
-            AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &f, sizeof f) == noErr &&
-            AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &cb, sizeof cb) == noErr &&
-            AudioUnitInitialize(unit) == noErr && AudioOutputUnitStart(unit) == noErr)
-            device = 1;
+        SDL_AudioSpec f = { SDL_AUDIO_F32, 2, RATE };
+        SDL_AudioStream *st = SDL_InitSubSystem(SDL_INIT_AUDIO) ? SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &f, render_cb, NULL) : NULL;
+        if (st && SDL_ResumeAudioStreamDevice(st)) device = 1;
+        else fprintf(stderr, "stw: no audio output (%s)\n", SDL_GetError());
     }
     if (!device) {
         pthread_create(&th, NULL, pace_thread, NULL);
         pthread_detach(th);
     }
-    TR("mixer started (%s)\n", device ? "CoreAudio" : "timer thread");
+    TR("mixer started (%s)\n", device ? "SDL audio" : "timer thread");
 }
 
 /* ---- guest objects ---- */

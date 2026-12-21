@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include "kernel.h"
 #include "paths.h"
+#include "plat.h"
 
 #define STATUS_SUCCESS 0u
 #define STATUS_NO_MORE_FILES 0x80000006u
@@ -119,7 +120,7 @@ static int to_host(const char *nt, char *host, size_t n, int *exists) {
         char sdir[1100];
         stw_path(sdir, sizeof sdir, "save");
         snprintf(host, n, "%s/P%d", sdir, part);
-        mkdir(sdir, 0755); mkdir(host, 0755);
+        stw_mkdir(sdir); stw_mkdir(host);
         rest = p + strlen(HDD_PREFIX);
         while (*rest >= '0' && *rest <= '9') rest++;
     } else return -1;
@@ -192,7 +193,7 @@ static uint32_t open_common(uint32_t ph, uint32_t access, uint32_t oa, uint32_t 
     if (ftrace()) fprintf(stderr, "[file] open %s -> %s (%s)\n", nt, host, exists ? "exists" : "missing");
     if (!exists) {
         if (disp == 1 || disp == 4) return pathmiss ? STATUS_OBJECT_PATH_NOT_FOUND : STATUS_OBJECT_NAME_NOT_FOUND;
-        if (opts & 1) { if (mkdir(host, 0755)) return status_of_errno(errno, 1); isdir = 1; }
+        if (opts & 1) { if (stw_mkdir(host)) return status_of_errno(errno, 1); isdir = 1; }
         info = 2;
     } else if (disp == 2) return STATUS_OBJECT_NAME_COLLISION;
     else if (disp == 0 || disp == 4 || disp == 5) info = disp == 0 ? 0 : 3;
@@ -284,7 +285,7 @@ void kfile_close(uint32_t idx) {
 }
 
 static void fill_basic(uint32_t p, const struct stat *st) {         /* FILE_NETWORK_OPEN_INFORMATION */
-    put64(p, ft_from(st->st_birthtime)); put64(p + 8, ft_from(st->st_atime));
+    put64(p, ft_from(STW_BIRTHTIME(*st))); put64(p + 8, ft_from(st->st_atime));
     put64(p + 16, ft_from(st->st_mtime)); put64(p + 24, ft_from(st->st_mtime));
     put64(p + 32, (st->st_size + 4095) & ~4095ll); put64(p + 40, st->st_size);
     ST32(p + 48, S_ISDIR(st->st_mode) ? 0x10 : 0x80);
@@ -301,7 +302,7 @@ uint32_t k_NtQueryInformationFile(CPU *c, const uint32_t *a) {      /* Handle, I
     uint32_t p = a[2];
     switch (a[4]) {
     case 4: {                                                        /* FileBasicInformation */
-        put64(p, ft_from(st.st_birthtime)); put64(p + 8, ft_from(st.st_atime));
+        put64(p, ft_from(STW_BIRTHTIME(st))); put64(p + 8, ft_from(st.st_atime));
         put64(p + 16, ft_from(st.st_mtime)); put64(p + 24, ft_from(st.st_mtime));
         ST32(p + 32, S_ISDIR(st.st_mode) ? 0x10 : 0x80);
         return io_done(a[1], 0, 36);
@@ -405,7 +406,7 @@ uint32_t k_NtQueryDirectoryFile(CPU *c, const uint32_t *a) {
         if (hdr + nl > a[6]) return io_done(a[4], STATUS_INFO_LENGTH_MISMATCH, 0);
         memset(G + p, 0, hdr + nl);
         if (cls != 12) {
-            put64(p + 8, ft_from(st.st_birthtime)); put64(p + 16, ft_from(st.st_atime));
+            put64(p + 8, ft_from(STW_BIRTHTIME(st))); put64(p + 16, ft_from(st.st_atime));
             put64(p + 24, ft_from(st.st_mtime)); put64(p + 32, ft_from(st.st_mtime));
             put64(p + 40, st.st_size); put64(p + 48, (st.st_size + 2047) & ~2047ll);
             ST32(p + 56, S_ISDIR(st.st_mode) ? 0x10 : 0x80);

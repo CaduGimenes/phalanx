@@ -78,14 +78,14 @@ void gpu_set_res(int idx);
 void *gpu_scanout_texture(uint32_t addr, uint32_t w, uint32_t h, uint32_t *tw, uint32_t *th);   /* hi texture of a surface (id<MTLTexture> as void*), NULL if none */
 void *gpu_read_hi(uint32_t addr, uint32_t *tw, uint32_t *th);                                    /* malloc'd BGRA copy of the hi texture, for dumps */
 
-char *vsh_to_msl(const uint32_t *prog, int start, int nslots);
-char *psh_to_msl(const PshState *s);
-/* Constant buffer read by the generated fragment function (layout mirrored in the MSL source). */
+char *vsh_to_glsl(const uint32_t *prog, int start, int nslots);   /* GLSL 4.50 vertex shader (SDL_GPU SPIR-V layout) */
+char *psh_to_glsl(const PshState *s);                              /* GLSL 4.50 fragment shader */
+/* Uniform block read by the generated fragment shader (std140 layout mirrored in psh.c). */
 typedef struct {
     float c0[9][4], c1[9][4];               /* per-stage constants, [8] = final combiner */
     float fog[4];
     float tex_size[4][4];
-    uint32_t tex_flags[4][4];               /* x = texcoords are normalised, y = sample this stage */
+    uint32_t tex_flags[4][4];               /* x = texcoords are normalised, y = sample this stage, z = bicubic upsampling, w = channel swizzle (1 alpha=1, 2 argb) */
     float bump_mat[4][4];                   /* m00, m01, m10, m11 per stage */
     float bump_scale[4][4], bump_offset[4][4];   /* [stage][0] used */
     uint32_t alpha_ref, pad[3];

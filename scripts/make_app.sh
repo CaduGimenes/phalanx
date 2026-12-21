@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds "build/Spartan Total Warrior.app" plus a .zip and a .dmg for release.
+# Builds "build/Phalanx.app" plus a .zip and a .dmg for release.
 #
 # The app contains the runtime and the build tools only. Nothing derived from the game is in it: the translated game code is built on the
 # user's own machine, from their own disc, the first time the app runs (runtime/prepare.m).
@@ -8,7 +8,7 @@
 #   VERSION=1.2.3 scripts/make_app.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-APP_NAME="Spartan Total Warrior"
+APP_NAME="Phalanx"
 VERSION="${VERSION:-$(tr -d '[:space:]' < VERSION)}"
 BUILD=build
 APP="$BUILD/$APP_NAME.app"
@@ -82,7 +82,7 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP" && echo "signature ok"
 
 echo "== zip and dmg"
-OUTNAME="Spartan-Total-Warrior-$VERSION-macos-arm64"
+OUTNAME="Phalanx-$VERSION-macos-arm64"
 rm -f "$BUILD/$OUTNAME.zip" "$BUILD/$OUTNAME.dmg"
 ditto -c -k --keepParent "$APP" "$BUILD/$OUTNAME.zip"
 STAGE=$(mktemp -d)

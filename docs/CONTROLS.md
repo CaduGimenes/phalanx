@@ -1,7 +1,7 @@
 # Controls
 
 Every keyboard and mouse control is an *action* with one binding: a key or a mouse button, optionally with required modifiers
-(Shift, Cmd, Ctrl, Option). Edit them in the launcher (*Controls* tab): each action has a drop-down to press a key, choose a mouse button, toggle
+(Shift, Ctrl, Alt, Super; on macOS Cmd and Option). Edit them in the launcher (*Controls* tab): each action has a drop-down to press a key, choose a mouse button, toggle
 required modifiers, clear it or restore its default. When several bindings share a key or button, the one that requires the most modifiers wins:
 that is why Shift + left click is Attack 2 and plain left click stays Attack 1.
 
@@ -14,7 +14,7 @@ that is why Shift + left click is Attack 2 and plain left click stays Attack 1.
 | Attack 1 | left click |
 | Attack 2 | `Shift` + left click |
 | Shield (with attack = shield bash 1; with attack 2 = shield bash 2) | right click |
-| Rage move 1 / 2 | `Cmd` + left click / `Cmd` + `Shift` + left click |
+| Rage move 1 / 2 | `Ctrl` (macOS: `Cmd`) + left click / the same + `Shift` |
 | Roll | shield + jump + arrow key (rolls toward the arrow) |
 | Accept | `Enter` (also sends Start on the title screen and flat menus) |
 | Start button itself | `Shift` + `Enter` |
@@ -32,9 +32,9 @@ Not rebindable: mouse movement turns the camera (left/right only), the scroll wh
 | Key | |
 | --- | --- |
 | `F1` / `F2` | previous / next resolution (Original, 720p, 1080p, 1440p, 2160p) |
-| `F3` | Metal performance HUD on/off |
+| `F3` | frame rate in the window title on/off |
 | `F10` | full screen |
-| `Cmd+Q` | quit |
+| `Cmd+Q` (macOS), closing the window | quit |
 
 On a Mac the F row sends media functions unless you hold `fn` (or enable *Use F1, F2, etc. keys as standard function keys* in System Settings).
 The mouse is captured while the window has focus and released when you switch away.

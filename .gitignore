@@ -21,3 +21,5 @@ __pycache__/
 tools/oovpa/
 # Debug dumps
 *.ppm
+# Fetched on demand (scripts/fetch_imgui.sh)
+third_party/

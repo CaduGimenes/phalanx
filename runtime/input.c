@@ -1,33 +1,35 @@
 /* Keyboard, mouse and game controller input.
  *
- * Every keyboard / mouse control is an action bound to ONE key or mouse button (optionally with required modifiers: Shift, Cmd, Ctrl,
- * Option). The bindings are edited in the launcher window (Controls tab) and stored in stw_settings.txt. A binding fires when its key or
+ * Every keyboard / mouse control is an action bound to ONE key or mouse button (optionally with required modifiers: Shift, Cmd/Super, Ctrl,
+ * Option/Alt). Keys are SDL scancodes (physical positions), so the defaults are the same on every keyboard layout. The bindings are edited in the launcher window (Controls tab) and stored in stw_settings.txt. A binding fires when its key or
  * button is down and its required modifiers are held; when several bindings share a key or button, the one that requires the most
  * modifiers wins (so Shift + left click = Attack 2 takes the click away from plain Attack 1). Defaults:
  *   W A S D move (Shift held = walk), Space jump, E interact, left click Attack 1, Shift + left click Attack 2, right click shield
- *   (with left click = shield bash), Cmd + left click rage move 1 (click left thumbstick + A), Cmd + Shift + left click rage move 2 (+ B),
+ *   (with left click = shield bash), Cmd + left click rage move 1 (click left thumbstick + A), Cmd + Shift + left click rage move 2 (+ B)
+ *   (on Linux and Windows Ctrl takes Cmd's place in the defaults: the Super / Windows key belongs to the desktop),
  *   shield + jump + arrow = roll toward the arrow, Enter / left click accept (A; on the title screen and in flat menus also Start, because the title
  *   needs it, but never during a scene), Shift + Enter = the Start button itself (continue prompts), Esc pause (Start)
  *   during a scene and back (B) in menus, arrows =
  *   D-pad, mouse left/right = camera, scroll wheel = zoom (up = in). WASD and the arrows also steer menus.
  * The mouse is captured whenever the game window has focus. Sensitivity: the launcher slider (stw_settings.txt), STW_MOUSE_SENS overrides;
  * STW_SCROLL_SENS scales the zoom (STW_SCROLL_INVERT=1 flips its direction), STW_MOUSE_DEADZONE (default 9000) is where the camera turn starts.
- * Controllers: pad.m (GameController framework, up to 4, hot-plug, rumble). The first one shares port 0 with the keyboard and mouse (merged); the
+ * Controllers: pad.c (SDL gamepads, up to 4, hot-plug, rumble). The first one shares port 0 with the keyboard and mouse (merged); the
  * mapping, dead zones, inversion and rumble are set in the launcher's Controller tab.
  */
-#import <Cocoa/Cocoa.h>
-#import <GameController/GameController.h>
+#include <SDL3/SDL.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "input.h"
 #include "nv2a.h"
 #include "paths.h"
+#include "display.h"
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* Windowed runs keep a trace of key events and the pad state the game is handed in /tmp/stw_input.log (STW_NOINPUTLOG=1 turns it off). */
+/* Windowed runs keep a trace of key events and the pad state the game is handed in <data dir>/stw_input.log (STW_NOINPUTLOG=1 turns it off). */
 #include <stdarg.h>
 #include <time.h>
 void input_log(const char *fmt, ...) {
@@ -35,54 +37,53 @@ void input_log(const char *fmt, ...) {
     static int off = -1;
     if (off < 0) off = getenv("STW_NOINPUTLOG") != NULL || getenv("STW_HEADLESS") != NULL;
     if (off) return;
-    if (!f) { f = fopen("/tmp/stw_input.log", "w"); if (!f) { off = 1; return; } }
+    if (!f) { char lp[1100]; stw_path(lp, sizeof lp, "stw_input.log"); f = fopen(lp, "w"); if (!f) { off = 1; return; } }
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
     fprintf(f, "%8.3f ", (t.tv_sec % 100000) + t.tv_nsec / 1e9);
     va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
     fputc('\n', f); fflush(f);
 }
 
-static uint8_t keys[128], mbtn[8];
+#define NKEYS SDL_SCANCODE_COUNT
+static uint8_t keys[NKEYS], mbtn[8];
 /* While Cmd is down macOS does not send key-up events for the other keys. A key that was held when Cmd went down, or pressed with Cmd held, is
- * therefore "unconfirmed": at every poll it is checked against the real keyboard state, so releasing it while Cmd is still held (hold W, Cmd + click
+ * therefore "unconfirmed": at every poll it is checked against SDL's keyboard state, so releasing it while Cmd is still held (hold W, Cmd + click
  * for a rage move, let go of W) cannot leave it stuck. */
-static uint8_t unconfirmed[128];
+static uint8_t unconfirmed[NKEYS];
 static int mods_held, mouselook;
 static double acc_dx, acc_scroll;                   /* mouse motion / scroll wheel since the last poll */
 static double zoom_level;                           /* leaky integrator: a wheel flick keeps zooming for a few polls */
 
 /* ---- bindings ---- */
+#ifdef __APPLE__
+#define MOD_RAGE MOD_CMD
+#else
+#define MOD_RAGE MOD_CTRL                                   /* the Super / Windows key belongs to the desktop */
+#endif
 static const struct { const char *name; StwBinding def; } actions[STW_NACTIONS] = {
-    [ACT_FORWARD] = { "Move forward", { 1, 13, 0 } },       [ACT_BACK] = { "Move back", { 1, 1, 0 } },
-    [ACT_LEFT] = { "Move left", { 1, 0, 0 } },              [ACT_RIGHT] = { "Move right", { 1, 2, 0 } },
-    [ACT_WALK] = { "Walk (hold)", { 1, 56, 0 } },           [ACT_JUMP] = { "Jump", { 1, 49, 0 } },
-    [ACT_INTERACT] = { "Interact / use object", { 1, 14, 0 } },
+    [ACT_FORWARD] = { "Move forward", { 1, SDL_SCANCODE_W, 0 } },     [ACT_BACK] = { "Move back", { 1, SDL_SCANCODE_S, 0 } },
+    [ACT_LEFT] = { "Move left", { 1, SDL_SCANCODE_A, 0 } },           [ACT_RIGHT] = { "Move right", { 1, SDL_SCANCODE_D, 0 } },
+    [ACT_WALK] = { "Walk (hold)", { 1, SDL_SCANCODE_LSHIFT, 0 } },    [ACT_JUMP] = { "Jump", { 1, SDL_SCANCODE_SPACE, 0 } },
+    [ACT_INTERACT] = { "Interact / use object", { 1, SDL_SCANCODE_E, 0 } },
     [ACT_ATTACK1] = { "Attack 1", { 2, 0, 0 } },            [ACT_ATTACK2] = { "Attack 2", { 2, 0, MOD_SHIFT } },
     [ACT_SHIELD] = { "Shield (+ attack = shield bash)", { 2, 1, 0 } },
-    [ACT_RAGE1] = { "Rage move 1", { 2, 0, MOD_CMD } },     [ACT_RAGE2] = { "Rage move 2", { 2, 0, MOD_CMD | MOD_SHIFT } },
-    [ACT_ACCEPT] = { "Accept (menus)", { 1, 36, 0 } },      [ACT_PAUSE] = { "Pause menu / back", { 1, 53, 0 } },
-    [ACT_SELECT] = { "Back button", { 1, 48, 0 } },
-    [ACT_NAV_UP] = { "D-pad up / roll up", { 1, 126, 0 } }, [ACT_NAV_DOWN] = { "D-pad down / roll down", { 1, 125, 0 } },
-    [ACT_NAV_LEFT] = { "D-pad left / roll left", { 1, 123, 0 } }, [ACT_NAV_RIGHT] = { "D-pad right / roll right", { 1, 124, 0 } },
-    [ACT_BLACK] = { "Black button", { 1, 6, 0 } },          [ACT_WHITE] = { "White button", { 1, 8, 0 } },
-    [ACT_RTRIGGER] = { "Right trigger", { 1, 12, 0 } },
-    [ACT_START] = { "Start button (title screen / continue)", { 1, 36, MOD_SHIFT } },
+    [ACT_RAGE1] = { "Rage move 1", { 2, 0, MOD_RAGE } },    [ACT_RAGE2] = { "Rage move 2", { 2, 0, MOD_RAGE | MOD_SHIFT } },
+    [ACT_ACCEPT] = { "Accept (menus)", { 1, SDL_SCANCODE_RETURN, 0 } }, [ACT_PAUSE] = { "Pause menu / back", { 1, SDL_SCANCODE_ESCAPE, 0 } },
+    [ACT_SELECT] = { "Back button", { 1, SDL_SCANCODE_TAB, 0 } },
+    [ACT_NAV_UP] = { "D-pad up / roll up", { 1, SDL_SCANCODE_UP, 0 } }, [ACT_NAV_DOWN] = { "D-pad down / roll down", { 1, SDL_SCANCODE_DOWN, 0 } },
+    [ACT_NAV_LEFT] = { "D-pad left / roll left", { 1, SDL_SCANCODE_LEFT, 0 } }, [ACT_NAV_RIGHT] = { "D-pad right / roll right", { 1, SDL_SCANCODE_RIGHT, 0 } },
+    [ACT_BLACK] = { "Black button", { 1, SDL_SCANCODE_Z, 0 } },       [ACT_WHITE] = { "White button", { 1, SDL_SCANCODE_C, 0 } },
+    [ACT_RTRIGGER] = { "Right trigger", { 1, SDL_SCANCODE_Q, 0 } },
+    [ACT_START] = { "Start button (title screen / continue)", { 1, SDL_SCANCODE_RETURN, MOD_SHIFT } },
 };
 const char *stw_action_name(int a) { return a >= 0 && a < STW_NACTIONS ? actions[a].name : "?"; }
 static StwBinding binds[STW_NACTIONS];
 static void binds_defaults(void) { for (int i = 0; i < STW_NACTIONS; i++) binds[i] = actions[i].def; }
 
 const char *stw_key_name(int code) {
-    static const struct { int c; const char *n; } t[] = {
-        {0,"A"},{1,"S"},{2,"D"},{3,"F"},{4,"H"},{5,"G"},{6,"Z"},{7,"X"},{8,"C"},{9,"V"},{11,"B"},{12,"Q"},{13,"W"},{14,"E"},{15,"R"},{16,"Y"},{17,"T"},
-        {18,"1"},{19,"2"},{20,"3"},{21,"4"},{22,"6"},{23,"5"},{24,"="},{25,"9"},{26,"7"},{27,"-"},{28,"8"},{29,"0"},{30,"]"},{31,"O"},{32,"U"},{33,"["},
-        {34,"I"},{35,"P"},{36,"Return"},{37,"L"},{38,"J"},{39,"'"},{40,"K"},{41,";"},{42,"\\"},{43,","},{44,"/"},{45,"N"},{46,"M"},{47,"."},{48,"Tab"},
-        {49,"Space"},{50,"`"},{51,"Delete"},{53,"Esc"},{54,"Right Cmd"},{55,"Cmd"},{56,"Shift"},{57,"Caps Lock"},{58,"Option"},{59,"Control"},{60,"Right Shift"},
-        {61,"Right Option"},{62,"Right Control"},{123,"Left arrow"},{124,"Right arrow"},{125,"Down arrow"},{126,"Up arrow"},{117,"Fwd Delete"},{115,"Home"},{119,"End"},
-        {116,"Page Up"},{121,"Page Down"},
-    };
+    const char *n = code > 0 && code < NKEYS ? SDL_GetScancodeName((SDL_Scancode)code) : NULL;
     static char buf[16];
-    for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) if (t[i].c == code) return t[i].n;
+    if (n && n[0]) return n;
     snprintf(buf, sizeof buf, "Key %d", code);
     return buf;
 }
@@ -133,11 +134,11 @@ static void cfg_load(void) {
             else if (sscanf(line, "fullscreen=%lf", &v) == 1) cfg.fullscreen = v != 0;
             else if (sscanf(line, "launcher=%lf", &v) == 1) cfg.show_launcher = v != 0;
             else if (sscanf(line, "widescreen=%lf", &v) == 1) cfg.widescreen = v != 0;
-            else if (sscanf(line, "bind%d=%d,%d,%d", &n, &k, &c, &m) == 4 && n >= 0 && n < STW_NACTIONS && k >= 0 && k <= 2 && c >= 0 && c < 128) binds[n] = (StwBinding){ k, c, m & 15 };
+            else if (sscanf(line, "bind%d=%d,%d,%d", &n, &k, &c, &m) == 4 && n >= 0 && n < STW_NACTIONS && k >= 0 && k <= 2 && c >= 0 && c < NKEYS) binds[n] = (StwBinding){ k, c, m & 15 };
         }
         fclose(f);
         if (ver < 3) cfg.sens = 0.25;                     /* older files used another sensitivity scale */
-        if (ver < 3) binds_defaults();                     /* and an older control scheme */
+        if (ver < 5) binds_defaults();                     /* an older control scheme, or macOS key codes (version 5 stores SDL scancodes) */
     }
     if (getenv("STW_MOUSE_SENS")) cfg.sens = atof(getenv("STW_MOUSE_SENS"));
 }
@@ -146,7 +147,7 @@ static void cfg_save(void) {
     stw_path(sp, sizeof sp, "stw_settings.txt");
     FILE *f = fopen(sp, "w");
     if (!f) return;
-    fprintf(f, "version=4\nsensitivity=%.5f\nres=%d\nhud=%d\nfullscreen=%d\nlauncher=%d\nwidescreen=%d\n", cfg.sens, cfg.scale, cfg.hud, cfg.fullscreen, cfg.show_launcher, cfg.widescreen);
+    fprintf(f, "version=5\nsensitivity=%.5f\nres=%d\nhud=%d\nfullscreen=%d\nlauncher=%d\nwidescreen=%d\n", cfg.sens, cfg.scale, cfg.hud, cfg.fullscreen, cfg.show_launcher, cfg.widescreen);
     for (int i = 0; i < STW_NACTIONS; i++) fprintf(f, "bind%d=%d,%d,%d\n", i, binds[i].kind, binds[i].code, binds[i].mods);
     fprintf(f, "aa=%d\nsharpen=%d\nbloomhq=%d\n", cfg.aa, cfg.sharpen, cfg.bloom_hq);
     fprintf(f, "game_root=%s\niso=%s\n", cfg.game_root, cfg.iso);
@@ -175,7 +176,7 @@ double input_sensitivity(void) { return stw_settings_get().sens; }
 /* ---- events from the window ---- */
 void input_scroll(double d) { pthread_mutex_lock(&lock); acc_scroll += d; pthread_mutex_unlock(&lock); }
 void input_key(uint16_t code, int down) {
-    if (code >= 128) return;
+    if (code >= NKEYS) return;
     pthread_mutex_lock(&lock);
     keys[code] = down;
     unconfirmed[code] = down && (mods_held & MOD_CMD);              /* pressed with Cmd held: its key-up may never arrive */
@@ -184,12 +185,8 @@ void input_key(uint16_t code, int down) {
 void input_mods(int mask) {                          /* modifier keys also count as keys, so "Shift" can be a binding of its own */
     pthread_mutex_lock(&lock);
     if ((mask & MOD_CMD) && !(mods_held & MOD_CMD))                 /* Cmd went down: every key held right now loses its key-up from here on */
-        for (int c = 0; c < 128; c++) if (keys[c] && c != 54 && c != 55) unconfirmed[c] = 1;
-    mods_held = mask;
-    keys[56] = keys[60] = (mask & MOD_SHIFT) != 0;
-    keys[55] = keys[54] = (mask & MOD_CMD) != 0;
-    keys[59] = keys[62] = (mask & MOD_CTRL) != 0;
-    keys[58] = keys[61] = (mask & MOD_OPT) != 0;
+        for (int c = 0; c < NKEYS; c++) if (keys[c] && c != SDL_SCANCODE_LGUI && c != SDL_SCANCODE_RGUI) unconfirmed[c] = 1;
+    mods_held = mask;                                               /* the modifier keys themselves arrive as key events */
     pthread_mutex_unlock(&lock);
 }
 void input_release_all(void) { pthread_mutex_lock(&lock); memset(keys, 0, sizeof keys); memset(unconfirmed, 0, sizeof unconfirmed); memset(mbtn, 0, sizeof mbtn); mods_held = 0; pthread_mutex_unlock(&lock); }
@@ -200,8 +197,8 @@ void input_set_mouselook(int on) {
     if (on == mouselook) return;
     mouselook = on;
     pthread_mutex_lock(&lock); acc_dx = acc_scroll = 0; zoom_level = 0; pthread_mutex_unlock(&lock);
-    CGAssociateMouseAndMouseCursorPosition(!on);
-    if (on) [NSCursor hide]; else [NSCursor unhide];
+    SDL_Window *w = (SDL_Window *)display_window();
+    if (w) SDL_SetWindowRelativeMouseMode(w, on);
 }
 
 static int16_t axis(float v) { v = v > 1 ? 1 : v < -1 ? -1 : v; return (int16_t)(v * 32767); }
@@ -266,14 +263,18 @@ static void pad_merge(PadState *d, const PadState *s) {
 
 void input_poll(PadState *p) {
     memset(p, 0, sizeof *p);
-    uint8_t k[128], mb[8];
+    uint8_t k[NKEYS], mb[8];
     int mods;
     double dx, scroll;
     pthread_mutex_lock(&lock);
     cfg_load();
-    for (int c = 0; c < 128; c++)                                   /* drop unconfirmed keys the keyboard says are up */
-        if (unconfirmed[c] && keys[c] && !CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, (CGKeyCode)c)) keys[c] = 0;
-    for (int c = 0; c < 128; c++) if (!keys[c]) unconfirmed[c] = 0;
+    {
+        int nk = 0;
+        const bool *real = SDL_GetKeyboardState(&nk);
+        for (int c = 0; c < NKEYS; c++)                             /* drop unconfirmed keys the keyboard says are up */
+            if (unconfirmed[c] && keys[c] && c < nk && !real[c]) keys[c] = 0;
+    }
+    for (int c = 0; c < NKEYS; c++) if (!keys[c]) unconfirmed[c] = 0;
     memcpy(k, keys, sizeof k); memcpy(mb, mbtn, sizeof mb); mods = mods_held;
     dx = acc_dx; scroll = acc_scroll; acc_dx = acc_scroll = 0;
     int on[STW_NACTIONS];

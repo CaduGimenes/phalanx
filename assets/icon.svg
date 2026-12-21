@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+ <linearGradient id="bronze" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#fff1c4"/><stop offset="0.35" stop-color="#e0a94a"/>
+  <stop offset="0.6" stop-color="#9c5f1c"/><stop offset="1" stop-color="#e6b55e"/></linearGradient>
+ <linearGradient id="bronzeH" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#f6d58a"/><stop offset="0.5" stop-color="#b5762a"/><stop offset="1" stop-color="#6e3d10"/></linearGradient>
+ <radialGradient id="crimson" cx="0.45" cy="0.4" r="0.7">
+  <stop offset="0" stop-color="#c8312a"/><stop offset="1" stop-color="#5e0d0d"/></radialGradient>
+ <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2d35"/><stop offset="1" stop-color="#121318"/></linearGradient>
+</defs><rect x="0" y="0" width="1024" height="1024" rx="230" fill="url(#night)"/><circle cx="387" cy="486" r="250" fill="url(#bronzeH)" stroke="#2a1505" stroke-width="8.8"/><circle cx="387" cy="486" r="210.0" fill="url(#crimson)" stroke="#2a1505" stroke-width="4.5"/><path d="M282.0,591.0 L387.0,361.0 L492.0,591.0" fill="none" stroke="#2a1505" stroke-width="58.8"/><path d="M282.0,591.0 L387.0,361.0 L492.0,591.0" fill="none" stroke="url(#bronze)" stroke-width="50.0"/><circle cx="637" cy="538.5" r="250" fill="url(#bronzeH)" stroke="#2a1505" stroke-width="8.8"/><circle cx="637" cy="538.5" r="210.0" fill="url(#crimson)" stroke="#2a1505" stroke-width="4.5"/><path d="M532.0,643.5 L637.0,413.5 L742.0,643.5" fill="none" stroke="#2a1505" stroke-width="58.8"/><path d="M532.0,643.5 L637.0,413.5 L742.0,643.5" fill="none" stroke="url(#bronze)" stroke-width="50.0"/></svg>

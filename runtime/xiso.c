@@ -1,4 +1,5 @@
 #include "xiso.h"
+#include "plat.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,12 +89,7 @@ uint64_t xiso_total_bytes(XIso *x) {
     return t;
 }
 
-static void mkdirs(const char *path) {
-    char p[1100];
-    snprintf(p, sizeof p, "%s", path);
-    for (char *q = p + 1; *q; q++) if (*q == '/') { *q = 0; mkdir(p, 0755); *q = '/'; }
-    mkdir(p, 0755);
-}
+static void mkdirs(const char *path) { stw_mkdirs(path); }
 int xiso_extract(XIso *x, const char *outdir, xiso_progress cb, void *ctx, char *errmsg, int errlen) {
     List l = { 0 };
     if (list_all(x, &l) != 0) { snprintf(errmsg, errlen, "cannot read the disc's file table"); return -1; }

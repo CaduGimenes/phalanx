@@ -1,4 +1,4 @@
-/* Game controllers: GameController framework layer (hot-plug, up to 4 ports), mapping onto the Xbox pad, rumble.
+/* Game controllers: SDL gamepad layer (hot-plug, up to 4 ports), mapping onto the Xbox pad, rumble.
  * stw_pad_map() is a pure function so the tables can be tested without hardware; STW_FAKEPAD injects pads for headless tests. */
 #ifndef STW_PAD_H
 #define STW_PAD_H
@@ -38,7 +38,8 @@ const char *stw_pad_out_name(int out);
 /* raw physical state -> the Xbox XINPUT_GAMEPAD fields */
 void stw_pad_map(const PadRaw *raw, const StwPadCfg *c, PadState *out);
 
-void stw_pad_start(void);                                  /* register for connect / disconnect, pick up pads that are already connected */
+void stw_pad_start(void);                                  /* open the gamepad subsystem, pick up pads that are already connected */
+void stw_pad_event(const void *sdl_event);                 /* the window's event loop: SDL_EVENT_GAMEPAD_ADDED / _REMOVED */
 int stw_pad_count(void);                                   /* controllers present (ports 0 .. n-1) */
 int stw_pad_read(int port, PadRaw *raw);                   /* 1 if a controller is on that port */
 const char *stw_pad_name(int port);                        /* product name for the UI, "" if none */

@@ -1,10 +1,10 @@
-/* NV2A vertex program -> Metal Shading Language.
+/* NV2A vertex program -> GLSL 4.50 (Vulkan flavour; compiled to SPIR-V at run time, see shader.c).
  *
  * The microcode is 128-bit VLIW: each instruction can issue a "MAC" (vector) and an "ILU" (scalar) op at
  * once, with a shared input C, and an output multiplexer that decides which of the two results goes to
  * the output register. Field layout and semantics follow the NV2A documentation as implemented in xemu
- * (hw/xbox/nv2a/pgraph/glsl/vsh-prog.c, GPL-2.0-or-later); this is an independent C implementation that
- * emits MSL instead of GLSL.
+ * (hw/xbox/nv2a/pgraph/glsl/vsh-prog.c, GPL-2.0-or-later); this is an independent C implementation.
+ * The instruction bodies use float4-style names; the prelude maps them onto GLSL types.
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -156,55 +156,58 @@ static void token(Str *body, const uint32_t *t) {
     if (suffix.p) { sadd(body, "%s", suffix.p); free(suffix.p); }
 }
 
-/* Helper functions and ops (Metal translation of the NV2A instruction semantics). */
+/* Helper functions and ops (GLSL translation of the NV2A instruction semantics). */
 static const char *PRELUDE =
-    "#include <metal_stdlib>\n"
-    "using namespace metal;\n"
-    "static float4 NaNToOne(float4 v) { return select(v, float4(1.0), isnan(v)); }\n"
-    "static float clampAwayZeroInf(float t) {\n"
-    "  float a = clamp(fabs(t), 5.42101e-20, 1.884467e19);\n"
+    "#version 450\n"
+    "#define float2 vec2\n#define float3 vec3\n#define float4 vec4\n"
+    "#define INFINITY uintBitsToFloat(0x7F800000u)\n"
+    "vec4 NaNToOne(vec4 v) { return mix(v, vec4(1.0), isnan(v)); }\n"
+    "float clampAwayZeroInf(float t) {\n"
+    "  float a = clamp(abs(t), 5.42101e-20, 1.884467e19);\n"
     "  return (t < 0.0) ? -a : a; }\n"
-    "struct VertexInfo { uint mask; uint stride; uint pad0; uint pad1; float4 cur[16]; };\n"
-    "static float4 _in(float v) { return float4(v); }\n"
-    "static float4 _in(float2 v) { return v.xyyy; }\n"
-    "static float4 _in(float3 v) { return v.xyzz; }\n"
-    "static float4 _in(float4 v) { return v; }\n"
+    "vec4 _in(float v) { return vec4(v); }\n"
+    "vec4 _in(vec2 v) { return v.xyyy; }\n"
+    "vec4 _in(vec3 v) { return v.xyzz; }\n"
+    "vec4 _in(vec4 v) { return v; }\n"
     "#define MOV(dest, mask, src) dest.mask = _MOV(_in(src)).mask\n"
-    "static float4 _MOV(float4 s) { return s; }\n"
+    "vec4 _MOV(vec4 s) { return s; }\n"
     "#define MUL(dest, mask, a, b) dest.mask = _MUL(_in(a), _in(b)).mask\n"
-    "static float4 _MUL(float4 a, float4 b) {\n"
-    "  float4 z = sign(NaNToOne(a)) * sign(NaNToOne(b)); float4 r = a * b;\n"
+    "vec4 _MUL(vec4 a, vec4 b) {\n"
+    "  vec4 z = sign(NaNToOne(a)) * sign(NaNToOne(b)); vec4 r = a * b;\n"
     "  if (z.x == 0.0) r.x = 0.0; if (z.y == 0.0) r.y = 0.0; if (z.z == 0.0) r.z = 0.0; if (z.w == 0.0) r.w = 0.0;\n"
     "  return r; }\n"
     "#define ADD(dest, mask, a, b) dest.mask = (_in(a) + _in(b)).mask\n"
     "#define MAD(dest, mask, a, b, c) dest.mask = (_MUL(_in(a), _in(b)) + _in(c)).mask\n"
-    "#define DP3(dest, mask, a, b) dest.mask = float4(dot(_in(a).xyz, _in(b).xyz)).mask\n"
-    "#define DPH(dest, mask, a, b) dest.mask = float4(dot(float4(_in(a).xyz, 1.0), _in(b))).mask\n"
-    "#define DP4(dest, mask, a, b) dest.mask = float4(dot(_in(a), _in(b))).mask\n"
-    "#define DST(dest, mask, a, b) dest.mask = float4(1.0, _in(a).y * _in(b).y, _in(a).z, _in(b).w).mask\n"
+    "#define DP3(dest, mask, a, b) dest.mask = vec4(dot(_in(a).xyz, _in(b).xyz)).mask\n"
+    "#define DPH(dest, mask, a, b) dest.mask = vec4(dot(vec4(_in(a).xyz, 1.0), _in(b))).mask\n"
+    "#define DP4(dest, mask, a, b) dest.mask = vec4(dot(_in(a), _in(b))).mask\n"
+    "#define DST(dest, mask, a, b) dest.mask = vec4(1.0, _in(a).y * _in(b).y, _in(a).z, _in(b).w).mask\n"
     "#define MIN(dest, mask, a, b) dest.mask = min(_in(a), _in(b)).mask\n"
     "#define MAX(dest, mask, a, b) dest.mask = max(_in(a), _in(b)).mask\n"
-    "#define SLT(dest, mask, a, b) dest.mask = float4(_in(a) < _in(b)).mask\n"
-    "#define SGE(dest, mask, a, b) dest.mask = float4(_in(a) >= _in(b)).mask\n"
+    "#define SLT(dest, mask, a, b) dest.mask = vec4(lessThan(_in(a), _in(b))).mask\n"
+    "#define SGE(dest, mask, a, b) dest.mask = vec4(greaterThanEqual(_in(a), _in(b))).mask\n"
     "#define ARL(dest, src) dest = int(floor(_in(src).x + 0.001))\n"
-    "#define RCP(dest, mask, s) dest.mask = float4(1.0 / _in(s).x).mask\n"
-    "#define RCC(dest, mask, s) dest.mask = float4(clampAwayZeroInf(1.0 / _in(s).x)).mask\n"
+    "#define RCP(dest, mask, s) dest.mask = vec4(1.0 / _in(s).x).mask\n"
+    "#define RCC(dest, mask, s) dest.mask = vec4(clampAwayZeroInf(1.0 / _in(s).x)).mask\n"
     "#define RSQ(dest, mask, s) dest.mask = _RSQ(_in(s).x).mask\n"
-    "static float4 _RSQ(float s) { if (s == 0.0) return float4(INFINITY); if (isinf(s)) return float4(0.0); return float4(rsqrt(fabs(s))); }\n"
+    "vec4 _RSQ(float s) { if (s == 0.0) return vec4(INFINITY); if (isinf(s)) return vec4(0.0); return vec4(inversesqrt(abs(s))); }\n"
     "#define EXP(dest, mask, s) dest.mask = _EXP(_in(s).x).mask\n"
-    "static float4 _EXP(float s) { return float4(exp2(floor(s)), s - floor(s), exp2(s), 1.0); }\n"
+    "vec4 _EXP(float s) { return vec4(exp2(floor(s)), s - floor(s), exp2(s), 1.0); }\n"
     "#define LOG(dest, mask, s) dest.mask = _LOG(_in(s).x).mask\n"
-    "static float4 _LOG(float s) { float t = fabs(s); if (t == 0.0) return float4(-INFINITY, 1.0, -INFINITY, 1.0);\n"
-    "  return float4(floor(log2(t)), t / exp2(floor(log2(t))), log2(t), 1.0); }\n"
+    "vec4 _LOG(float s) { float t = abs(s); if (t == 0.0) return vec4(-INFINITY, 1.0, -INFINITY, 1.0);\n"
+    "  return vec4(floor(log2(t)), t / exp2(floor(log2(t))), log2(t), 1.0); }\n"
     "#define LIT(dest, mask, s) dest.mask = _LIT(_in(s)).mask\n"
-    "static float4 _LIT(float4 s) { s.w = clamp(s.w, -(128.0 - 1.0/256.0), 128.0 - 1.0/256.0); s.x = max(s.x, 0.0); s.y = max(s.y, 0.0);\n"
-    "  return float4(1.0, s.x, (s.x > 0.0) ? exp2(s.w * log2(s.y)) : 0.0, 1.0); }\n"
-    "struct VSOut { float4 pos [[position]]; float4 d0; float4 d1; float4 b0; float4 b1; float4 fog; float psize [[point_size]];\n"
-    "               float4 t0; float4 t1; float4 t2; float4 t3; };\n"
-    "struct SurfaceInfo { float2 size; float2 clip_range; float2 aa; float xsq; float pad; };\n";
+    "vec4 _LIT(vec4 s) { s.w = clamp(s.w, -(128.0 - 1.0/256.0), 128.0 - 1.0/256.0); s.x = max(s.x, 0.0); s.y = max(s.y, 0.0);\n"
+    "  return vec4(1.0, s.x, (s.x > 0.0) ? exp2(s.w * log2(s.y)) : 0.0, 1.0); }\n"
+    /* SDL_GPU resource layout for SPIR-V vertex shaders: storage buffers in set 0, uniform buffers in set 1 (slot = binding). */
+    "layout(std430, set = 0, binding = 0) readonly buffer Verts { vec4 verts[]; };\n"
+    "layout(std140, set = 1, binding = 0) uniform Consts { vec4 c[192]; };\n"
+    "layout(std140, set = 1, binding = 1) uniform SurfaceInfo { vec2 size; vec2 clip_range; vec2 aa; float xsq; float pad; } surf;\n"
+    "layout(std140, set = 1, binding = 2) uniform VertexInfo { uint mask; uint stride; uint base; uint pad1; vec4 cur[16]; } vk;\n"
+    "layout(location = 0) out VSOut { vec4 d0; vec4 d1; vec4 b0; vec4 b1; vec4 fog; vec4 t0; vec4 t1; vec4 t2; vec4 t3; } OUT;\n";
 
-/* Returns a malloc'd MSL source containing `VSOut vs_main(...)` for the program starting at `prog[start]`. */
-char *vsh_to_msl(const uint32_t *prog, int start, int nslots) {
+/* Returns a malloc'd GLSL vertex shader (entry point main) for the program starting at `prog[start]`. */
+char *vsh_to_glsl(const uint32_t *prog, int start, int nslots) {
     Str s = {0}, body = {0};
     sadd(&s, "%s", PRELUDE);
     int has_final = 0;
@@ -215,33 +218,30 @@ char *vsh_to_msl(const uint32_t *prog, int start, int nslots) {
         if (F(t, FLD_FINAL)) { has_final = 1; break; }
     }
     (void)has_final;
-    /* NV2A window coordinates have pixel centres on integers; Metal's are at +0.5. Without this shift quads written for the
+    /* NV2A window coordinates have pixel centres on integers; the host's (SDL_GPU, all backends) are at +0.5. Without this shift quads written for the
      * hardware ([-0.5, w-0.5) post-process passes, [0, 63) letterbox bars) lose their last row/column and sample off-phase. */
     const float pixoff = 0.5f;
     sadd(&s,
-        "vertex VSOut vs_main(uint vid [[vertex_id]], const device float4 *verts [[buffer(0)]],\n"
-        "                     constant float4 *c [[buffer(1)]], constant SurfaceInfo &surf [[buffer(2)]],\n"
-        "                     constant VertexInfo &vk [[buffer(3)]]) {\n"
-        "  const device float4 *vp = verts + vid * vk.stride;\n");
+        "void main() {\n"
+        "  uint vp = vk.base + uint(gl_VertexIndex) * vk.stride;\n");          /* base: where this draw's vertices start in the shared vertex buffer (float4 units) */
     for (int i = 0; i < 16; i++)
-        sadd(&s, "  float4 v%d = (vk.mask & %uu) ? vp[popcount(vk.mask & %uu)] : vk.cur[%d];\n", i, 1u << i, (1u << i) - 1, i);
+        sadd(&s, "  vec4 v%d = (vk.mask & %uu) != 0u ? verts[vp + uint(bitCount(vk.mask & %uu))] : vk.cur[%d];\n", i, 1u << i, (1u << i) - 1, i);
     sadd(&s,
         "  int A0 = 0, _temp_addr = 0;\n"
-        "  float4 R0=0,R1=0,R2=0,R3=0,R4=0,R5=0,R6=0,R7=0,R8=0,R9=0,R10=0,R11=0,_temp_vec=0,_temp_r12=0;\n"
-        "  float4 oPos=0, oD0=float4(1), oD1=float4(0), oB0=float4(1), oB1=float4(0), oFog=0, oPts=float4(1);\n"
-        "  float4 oT0=0, oT1=0, oT2=0, oT3=0;\n"
+        "  vec4 R0=vec4(0),R1=vec4(0),R2=vec4(0),R3=vec4(0),R4=vec4(0),R5=vec4(0),R6=vec4(0),R7=vec4(0),R8=vec4(0),R9=vec4(0),R10=vec4(0),R11=vec4(0),_temp_vec=vec4(0),_temp_r12=vec4(0);\n"
+        "  vec4 oPos=vec4(0), oD0=vec4(1), oD1=vec4(0), oB0=vec4(1), oB1=vec4(0), oFog=vec4(0), oPts=vec4(1);\n"
+        "  vec4 oT0=vec4(0), oT1=vec4(0), oT2=vec4(0), oT3=vec4(0);\n"
         "#define R12 oPos\n"
         "%s"
         "#undef R12\n"
         "  oPos.w = clampAwayZeroInf(oPos.w);\n"
         "  oPos.xy *= surf.aa;\n"                      /* antialiased surfaces: programs emit logical window coordinates; the buffer holds aa.x * aa.y samples per pixel */
-        "  oPos.xy = float2((2.0 * (oPos.x + %g) - surf.size.x) / surf.size.x, -(2.0 * (oPos.y + %g) - surf.size.y) / surf.size.y);\n"
-        "  if (surf.xsq != 1.0 && fabs(oPos.w - 1.0) < 1e-3) oPos.x *= surf.xsq;\n"   /* widescreen: orthographic (w = 1) elements are squeezed about the centre so the stretched picture keeps their proportions */
+        "  oPos.xy = vec2((2.0 * (oPos.x + %g) - surf.size.x) / surf.size.x, -(2.0 * (oPos.y + %g) - surf.size.y) / surf.size.y);\n"
+        "  if (surf.xsq != 1.0 && abs(oPos.w - 1.0) < 1e-3) oPos.x *= surf.xsq;\n"   /* widescreen: orthographic (w = 1) elements are squeezed about the centre so the stretched picture keeps their proportions */
         "  oPos.z = oPos.z / surf.clip_range.y;\n"
         "  oPos.xyz *= oPos.w;\n"
-        "  VSOut o; o.pos = oPos; o.d0 = oD0; o.d1 = oD1; o.b0 = oB0; o.b1 = oB1; o.fog = oFog; o.psize = oPts.x;\n"
-        "  o.t0 = oT0; o.t1 = oT1; o.t2 = oT2; o.t3 = oT3;\n"
-        "  return o; }\n", body.p ? body.p : "", pixoff, pixoff);
+        "  gl_Position = oPos; OUT.d0 = oD0; OUT.d1 = oD1; OUT.b0 = oB0; OUT.b1 = oB1; OUT.fog = oFog;\n"
+        "  OUT.t0 = oT0; OUT.t1 = oT1; OUT.t2 = oT2; OUT.t3 = oT3; }\n", body.p ? body.p : "", pixoff, pixoff);
     free(body.p);
     return s.p;
 }
