@@ -319,7 +319,10 @@ static void draw_views(SDL_GPURenderPass *rp, SDL_GPUTexture *const *shown, int 
  * again into a texture of the window's size and format. */
 static void present_dump(SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 h) {
     static int n;
-    if (!getenv("STW_PRESENTDUMP") || ++n != atoi(getenv("STW_PRESENTDUMP"))) return;
+    /* STW_PRESENTDUMP_EVERY=<k>: from the n-th present on, every k-th one; a %d in STW_PRESENTDUMP_PATH numbers them */
+    int first = getenv("STW_PRESENTDUMP") ? atoi(getenv("STW_PRESENTDUMP")) : 0, every = getenv("STW_PRESENTDUMP_EVERY") ? atoi(getenv("STW_PRESENTDUMP_EVERY")) : 0;
+    ++n;
+    if (!first || n < first || (every > 0 ? (n - first) % every : n != first)) return;
     SDL_GPUTextureFormat fmt = SDL_GetGPUSwapchainTextureFormat(dev, window);
     int rgba = fmt == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM || fmt == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
     if (!rgba && fmt != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM && fmt != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB) {
@@ -335,7 +338,9 @@ static void present_dump(SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 
     SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(c, &ct, 1, NULL);
     draw_views(rp, shown, nv, w, h);
     SDL_EndGPURenderPass(rp);
-    dump_texture(c, t, w, h, rgba, getenv("STW_PRESENTDUMP_PATH") ? getenv("STW_PRESENTDUMP_PATH") : "/tmp/stw_present.ppm");
+    char path[512];
+    snprintf(path, sizeof path, getenv("STW_PRESENTDUMP_PATH") ? getenv("STW_PRESENTDUMP_PATH") : "/tmp/stw_present.ppm", every > 0 ? (n - first) / every : 0);
+    dump_texture(c, t, w, h, rgba, path);
     SDL_ReleaseGPUTexture(dev, t);
 }
 

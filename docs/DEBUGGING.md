@@ -24,6 +24,7 @@ Everything is controlled by environment variables; run from the project folder.
 | `STW_FILTERDUMP_ALL=<n>` | the same frame n through every post filter: `<STW_FILTERDUMP_PATH>_0..3.ppm` = off, FXAA, sharpen 50, both |
 | `STW_AASCRIPT="5399:3;5410:0"` / `STW_BLOOMSCRIPT="5395:0;5402:1"` | change the anti-aliasing mode / bloom smoothing at those presented frames (debug; switching MSAA at run time glitches a frame or two) |
 | `STW_PRESENTDUMP_PATH` | where the windowed `STW_PRESENTDUMP` goes (default `/tmp/stw_present.ppm`) |
+| `STW_PRESENTDUMP_EVERY=<k>` | with `STW_PRESENTDUMP=<n>`: from the n-th presented frame on, every k-th one; a `%d` in `STW_PRESENTDUMP_PATH` numbers the files (`/tmp/p_%03d.ppm`) |
 | `STW_DUMPTEX=<hex format>` | dump decoded textures of that format |
 | `tools/montage.py out.png a.ppm b.ppm ...`, `tools/ppm2png.py` | view dumps |
 | `STW_FPS=1` | per-second frames, draws, CPU, GPU waits (`STW_HEAPLOG=1` adds guest heap use, `STW_POLLSTAT=1` pad polls) |
