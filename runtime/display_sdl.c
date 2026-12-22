@@ -318,6 +318,7 @@ static void draw_views(SDL_GPURenderPass *rp, SDL_GPUTexture *const *shown, int 
 }
 /* STW_PRESENTDUMP=<n>: the n-th window present, as drawn to the window. The swapchain cannot be read back, so the same views are drawn
  * again into a texture of the window's size and format. */
+static void draw_notices(SDL_GPUCommandBuffer *c, SDL_GPUTexture *t, SDL_GPUTextureFormat fmt, Uint32 w, Uint32 h, int nv);
 static void present_dump(SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 h) {
     static int n;
     /* STW_PRESENTDUMP_EVERY=<k>: from the n-th present on, every k-th one; a %d in STW_PRESENTDUMP_PATH numbers them */
@@ -339,6 +340,7 @@ static void present_dump(SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 
     SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(c, &ct, 1, NULL);
     draw_views(rp, shown, nv, w, h);
     SDL_EndGPURenderPass(rp);
+    draw_notices(c, t, fmt, w, h, nv);
     char path[512];
     snprintf(path, sizeof path, getenv("STW_PRESENTDUMP_PATH") ? getenv("STW_PRESENTDUMP_PATH") : "/tmp/stw_present.ppm", every > 0 ? (n - first) / every : 0);
     dump_texture(c, t, w, h, rgba, path);
@@ -347,6 +349,19 @@ static void present_dump(SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 
 
 static double view_shape;                                  /* width / height of view 0's area, from the last present */
 double display_view_shape(void) { double v; __atomic_load(&view_shape, &v, __ATOMIC_RELAXED); return v; }   /* the generic form: older clang has no _n for double */
+/* Messages over a view (co-op: player 2 has no controller). */
+static const char *notices[NVIEWS];
+void display_set_notice(int view, const char *text) { if (view >= 0 && view < NVIEWS) __atomic_store_n(&notices[view], text, __ATOMIC_RELAXED); }
+static void draw_notices(SDL_GPUCommandBuffer *c, SDL_GPUTexture *t, SDL_GPUTextureFormat fmt, Uint32 w, Uint32 h, int nv) {
+    for (int v = 0; v < nv; v++) {
+        const char *text = __atomic_load_n(&notices[v], __ATOMIC_RELAXED);
+        if (!text) continue;
+        double x, y, aw, ah;
+        view_area(v, w, h, &x, &y, &aw, &ah);
+        stw_notice_draw(dev, c, t, fmt, w, h, (float)x, (float)y, (float)aw, (float)ah, text);
+    }
+}
+
 /* Main thread: draw the visible views to the window. */
 static void present_now(void) {
     load_quality();
@@ -375,6 +390,7 @@ static void present_now(void) {
     SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(c, &ct, 1, NULL);
     draw_views(rp, shown, nv, sw_w, sw_h);
     SDL_EndGPURenderPass(rp);
+    draw_notices(c, sw, SDL_GetGPUSwapchainTextureFormat(dev, window), sw_w, sw_h, nv);
     SDL_SubmitGPUCommandBuffer(c);
     present_dump(shown, nv, sw_w, sw_h);
     pthread_mutex_unlock(&front_lock);

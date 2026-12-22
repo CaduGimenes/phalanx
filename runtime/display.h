@@ -25,4 +25,5 @@ void display_set_game_aspect(double a);    /* the game is drawing for this aspec
 double display_game_aspect(void);
 void display_tag_buffer(uint32_t addr, int view);   /* the frame buffer at addr shows that view (co-op split screen) */
 void display_set_view(int view);          /* vblank thread: the view (0 or 1) that the following presents and display_set_aspect go to */
+void display_set_notice(int view, const char *text);   /* a message shown over that view until it is set to NULL (text: a string that stays) */
 #endif
