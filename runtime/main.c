@@ -6,13 +6,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <fcntl.h>
-#include <execinfo.h>
 #include <pthread.h>
-#include <signal.h>
 #include <unistd.h>
-#include <sys/mman.h>
 #include "kernel.h"
+#include "guestmem.h"
+#include "update.h"
 #include "paths.h"
 #include "input.h"
 #include "lib.h"
@@ -26,7 +24,6 @@ uint8_t *G;
 
 #define XBE_ENTRY_KEY 0xA8FC57ABu
 #define XBE_THUNK_KEY 0x5B6D40B6u
-#define PHYS_RAM   0x10000000u
 #define STACK_TOP  0x7D000000u
 #define STACK_SIZE 0x00100000u
 
@@ -37,7 +34,7 @@ void rt_bad_indirect(CPU *c, uint32_t t) {
     if (lib_dispatch(c, t)) return;
     fprintf(stderr, "stw: call to unlifted/unknown guest address %#x (return address %#x)\n",
             t, LD32(c->esp));
-    {   void *bt[12]; int n = backtrace(bt, 12); backtrace_symbols_fd(bt, n, 2); }     /* host frames show which lifted function made the call */
+    host_backtrace(12);                                       /* host frames show which lifted function made the call */
     fprintf(stderr, "stw: kernel thunk table @0x27d940:");
     for (uint32_t a = 0x27d940, z = 0; a < 0x27db20; a += 4) { if (!LD32(a)) { fprintf(stderr, " [%x]=0", a); z++; } }
     fprintf(stderr, "\n");
@@ -63,18 +60,6 @@ static void *dump_after(void *arg) {
     }
     fprintf(stderr, "DMA_PUT=%08x DMA_GET=%08x\n", LD32(NV2A_BASE + 0x800040), LD32(NV2A_BASE + 0x800044));
     _exit(0);
-}
-
-static void fault_handler(int sig, siginfo_t *si, void *ctx) {
-    (void)ctx;
-    uintptr_t a = (uintptr_t)si->si_addr;
-    fprintf(stderr, "stw: fatal signal %d, fault address %p (%s)\n", sig, si->si_addr,
-            a >= (uintptr_t)G && a < (uintptr_t)G + (1ull << 32) ? "inside guest memory" : "host address");
-    if (a >= (uintptr_t)G && a < (uintptr_t)G + (1ull << 32)) fprintf(stderr, "stw: guest address %#x\n", (uint32_t)(a - (uintptr_t)G));
-    void *bt[24];
-    int n = backtrace(bt, 24);
-    backtrace_symbols_fd(bt, n, 2);
-    _exit(139);
 }
 
 static uint32_t guest_entry;
@@ -126,22 +111,7 @@ static int load_game_image(int argc, char **argv) {
     fclose(f);
     if (memcmp(x, "XBEH", 4)) { fprintf(stderr, "%s: not an XBE\n", path); return 2; }
 
-    G = mmap(NULL, 1ull << 32, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-    if (G == MAP_FAILED) { perror("mmap"); return 2; }
-    {   /* Physical RAM: [0, 256 MB) is backed by one shared object mapped twice, at 0 and at 0x80000000,
-         * like the Xbox kernel's identity + contiguous-memory windows (virtual 0x80000000+p == physical p). */
-        char name[64];
-        snprintf(name, sizeof name, "/stw_ram_%d", (int)getpid());
-        int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
-        if (fd < 0 || (shm_unlink(name), ftruncate(fd, PHYS_RAM))) { perror("shm"); return 2; }
-        if (mmap(G, PHYS_RAM, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED ||
-            mmap(G + 0x80000000u, PHYS_RAM, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED ||
-            /* the write-combined alias D3D hands out for locked surfaces: 64 MB at 0xF0000000 */
-            mmap(G + 0xF0000000u, 0x04000000u, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED) {
-            perror("mmap ram"); return 2;
-        }
-        close(fd);
-    }
+    if (guestmem_map()) return 2;
 
     {   /* the translated game code: linked in (developer build) or loaded from the library prepared for this disc (the app) */
         stw_use_static_tables();
@@ -199,7 +169,7 @@ static int load_game_image(int argc, char **argv) {
     }
     if (getenv("STW_PROTECT")) {                              /* debugging aid: make a guest page read-only; a write faults with a backtrace */
         uint32_t pa = (uint32_t)strtoul(getenv("STW_PROTECT"), NULL, 16) & ~0x3FFFu;
-        if (mprotect(G + pa, 0x4000, PROT_READ)) perror("mprotect");
+        if (guestmem_protect_ro(pa, 0x4000)) fprintf(stderr, "stw: STW_PROTECT %#x failed\n", pa);
     }
     guest_entry = entry;
     return 0;
@@ -211,16 +181,9 @@ static void start_windowed(void) {                            /* called by the w
 }
 
 int main(int argc, char **argv) {
-    struct sigaction sa;
-    memset(&sa, 0, sizeof sa);
-    sa.sa_sigaction = fault_handler;
-    sa.sa_flags = SA_SIGINFO;
-    sigaction(SIGBUS, &sa, NULL);
-    sigaction(SIGSEGV, &sa, NULL);
-    sigaction(SIGABRT, &sa, NULL);
-    sigaction(SIGILL, &sa, NULL);
-    sigaction(SIGTRAP, &sa, NULL);
+    guestmem_install_fault_handlers();
     g_argc = argc; g_argv = argv;
+    stw_update_init(argv);
     if (strcmp(stw_resources_dir(), ".") && !getenv("STW_NOLOG") && !isatty(2)) {   /* started from Finder: keep the log where a bug report can find it */
         char lp[1200];
         stw_path(lp, sizeof lp, "stw.log");

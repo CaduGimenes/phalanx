@@ -15,8 +15,36 @@ docker build -t stw-build docker
 docker run --rm -v "$PWD":/src -u $(id -u):$(id -g) stw-build make
 ```
 
-macOS (Homebrew): `brew install sdl3 glslang spirv-cross pkg-config`. Windows: MSYS2 CLANG64 with `mingw-w64-clang-x86_64-{sdl3,glslang,toolchain}`
-(the Windows port of the guest memory map in `main.c` is not done yet).
+macOS (Homebrew): `brew install sdl3 glslang spirv-cross pkg-config`.
+
+Windows (experimental, the port is in progress): [MSYS2](https://www.msys2.org), in a *CLANG64* shell:
+
+```sh
+pacman -S --needed make git zip unzip \
+  mingw-w64-clang-x86_64-{toolchain,llvm-tools,sdl3,glslang,spirv-tools,pkgconf,python,python-pip}
+make build/stw-app          # the runtime without game code (build/stw-app.exe, plus build/stw.lib and build/stw.def)
+scripts/package_windows.sh  # build/dist/Phalanx-<version>-windows-x86_64.zip, as the release workflow makes it
+```
+
+### Release packages
+
+* **Linux** (portable, as released): on Ubuntu 24.04 (the oldest supported glibc), which has no SDL 3 package:
+
+  ```sh
+  scripts/install_build_deps_ubuntu.sh         # apt: compilers, cmake/ninja, SDL's backend headers (X11, Wayland, PipeWire, ...)
+  scripts/build_linux_deps.sh                  # SDL 3 (shared) and glslang + SPIRV-Tools (static), pinned, into ~/.cache/phalanx-deps
+  set -a; eval "$(scripts/build_linux_deps.sh env)"; set +a
+  export MAKEFLAGS="CC=clang-20 CXX=clang++-20"   # clang 18 has no #embed (the window icon)
+  make build/stw-app && make check-shaders
+  BUNDLE_LIBS=libSDL3.so.0 LICENSES_DIR="$(scripts/build_linux_deps.sh prefix)/share/licenses" scripts/package_linux.sh
+  scripts/check_linux_package.sh build/dist/Phalanx-*-linux-x86_64.tar.gz
+  ```
+
+  The package carries `lib/libSDL3.so.0` (found through the program's `$ORIGIN/lib` run path); glslang is linked in. Without
+  `BUNDLE_LIBS`, `scripts/package_linux.sh` packages whatever the build linked against (e.g. Debian trixie's system SDL 3), which only
+  runs where the same libraries are installed.
+* **Windows**: `scripts/package_windows.sh` above. It bundles every non-system DLL `phalanx.exe` loads, and makes `stw.lib`, the import
+  library the game DLL compiled on first run links against, from `build/stw.def` so that it names `phalanx.exe`.
 
 ## One-time preparation
 

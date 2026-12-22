@@ -84,11 +84,13 @@
 #define FN_HUD_UPDATE     0x47cb0u
 #define FN_AFTER_HUD      0x48980u
 #define FN_SWAP           0x19e640u   /* presents the frame */
+#define FN_PAUSE_MENU     0x19a2a0u   /* runs every frame while the pause menu (or a screen opened from it, like Options) is up, and never else */
 
 static const uint32_t hooked[] = { FN_MGR_SETUP, FN_POOL_MADE, FN_AFTER_PLAYER, FN_SPAWN, FN_BIND, FN_SYS_CLEAR, FN_VARIANT, FN_FRAME,
-                                   FN_INPUT_DONE, FN_PAD_POLL, FN_RENDER, FN_AFTER_RENDER, FN_HUD_UPDATE, FN_AFTER_HUD, FN_SWAP };
+                                   FN_INPUT_DONE, FN_PAD_POLL, FN_RENDER, FN_AFTER_RENDER, FN_HUD_UPDATE, FN_AFTER_HUD, FN_SWAP, FN_PAUSE_MENU };
 #define MAP_SPAN 0x200000u            /* the game's code ends below 2 MB */
 static uint8_t map[MAP_SPAN / 8];
+static uint32_t pause_seen;           /* nv2a_frames() + 1 when the pause menu last ran (0: never) */
 
 int coop_enabled(void) {               /* first called once the launcher is done, before the guest starts */
     static int on = -1;
@@ -302,5 +304,15 @@ void coop_enter(CPU *c, uint32_t fn) {
     case FN_SWAP:                      /* the frame this Swap ends shows that view */
         if (split) { nv2a_tag_next_frame(view_of_frame); view_of_frame = 0; }
         break;
+    case FN_PAUSE_MENU:
+        __atomic_store_n(&pause_seen, nv2a_frames() + 1, __ATOMIC_RELAXED);
+        break;
     }
+}
+
+/* The menus keep their own layout (labels and values far apart would be pulled to opposite edges): the GPU asks this before keeping
+ * HUD elements at the edges. A few frames of slack cover the frames still being drawn when the menu closes or opens. */
+int coop_menu_open(void) {
+    uint32_t seen = __atomic_load_n(&pause_seen, __ATOMIC_RELAXED);
+    return seen && nv2a_frames() + 1 - seen <= 4;
 }

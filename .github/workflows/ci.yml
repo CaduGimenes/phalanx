@@ -34,21 +34,28 @@ jobs:
         run: for f in scripts/*.sh tests/*.sh; do bash -n "$f"; done
 
   linux:
-    name: Linux (x86_64)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # the same distribution as docker/Dockerfile: it has SDL 3 and glslang packaged
-    container: debian:trixie
+    name: Linux (x86_64, portable package)
+    # Ubuntu 24.04 is the oldest base the package supports (glibc 2.38+, libstdc++ of GCC 13+). It has no SDL 3 package, so
+    # SDL 3 (shipped in the package's lib/) and glslang/SPIRV-Tools (linked in statically) are built from pinned sources.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MAKEFLAGS: CC=clang-20 CXX=clang++-20
     steps:
-      - name: Install build dependencies (keep in sync with docker/Dockerfile)
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            clang make pkg-config git ca-certificates python3 python3-venv \
-            libsdl3-dev glslang-dev glslang-tools spirv-tools
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install build dependencies
+        run: scripts/install_build_deps_ubuntu.sh
+      - name: Cache SDL 3 and glslang (pinned in the script; rebuilt when it changes)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/phalanx-deps
+          key: linux-deps-ubuntu-24.04-${{ hashFiles('scripts/build_linux_deps.sh', 'scripts/install_build_deps_ubuntu.sh') }}
+      - name: Build SDL 3 and glslang
+        run: |
+          scripts/build_linux_deps.sh
+          scripts/build_linux_deps.sh env >> "$GITHUB_ENV"
       - name: Cache fetched third-party sources (pinned in their fetch scripts)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -61,11 +68,65 @@ jobs:
       - name: Shader translator check
         run: make check-shaders
       - name: Package (as a release would)
-        run: VERSION="0.0.0-ci.${GITHUB_SHA::8}" scripts/package_linux.sh
+        run: |
+          VERSION="0.0.0-ci.${GITHUB_SHA::8}" BUNDLE_LIBS=libSDL3.so.0 \
+            LICENSES_DIR="$(scripts/build_linux_deps.sh prefix)/share/licenses" scripts/package_linux.sh
+      - name: The package loads here and on other distributions
+        run: |
+          set -euo pipefail
+          pkg=$(ls build/dist/*.tar.gz)
+          scripts/check_linux_package.sh "$pkg"
+          for image in debian:trixie fedora:latest archlinux:latest; do
+            docker run --rm -v "$PWD/scripts:/s:ro" -v "$PWD/build/dist:/d:ro" "$image" /s/check_linux_package.sh "/d/$(basename "$pkg")"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phalanx-linux-x86_64-ci
           path: build/dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows (x86_64, experimental)
+    # The Windows port of the runtime is in progress: this job runs for information and never blocks a pull request.
+    # The release workflow builds the same package and does require it.
+    continue-on-error: true
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Keep LF line endings (the shell scripts break with CRLF)
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: CLANG64
+          update: true
+          install: make git zip unzip
+          pacboy: >-
+            toolchain:p llvm-tools:p sdl3:p glslang:p spirv-tools:p pkgconf:p python:p python-pip:p
+      - name: Cache fetched third-party sources (pinned in their fetch scripts)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            third_party/imgui
+            tools/oovpa
+          key: thirdparty-windows-${{ hashFiles('scripts/fetch_imgui.sh', 'scripts/fetch_oovpa.sh') }}
+      - name: Build the runtime (no game code)
+        run: make -j"$(nproc)" build/stw-app
+      - name: Shader translator check
+        run: make check-shaders
+      - name: Package (as a release would)
+        run: VERSION="0.0.0-ci.${GITHUB_SHA::8}" scripts/package_windows.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phalanx-windows-x86_64-ci
+          path: build/dist/*.zip
           if-no-files-found: error
           retention-days: 7
 

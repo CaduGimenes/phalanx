@@ -36,10 +36,11 @@ else ifeq ($(PLAT),linux)
   LIB_LINK = -shared -fPIC
   SYS_LIBS = -lpthread -ldl -lrt -lm
 else
-  EXPORT   = -Wl,--export-all-symbols -Wl,--out-implib,$(BUILD)/stw.lib
+  # stw.def: the same exports, for scripts/package_windows.sh to make an import library that names the shipped phalanx.exe
+  EXPORT   = -Wl,--export-all-symbols -Wl,--out-implib,$(BUILD)/stw.lib -Wl,--output-def,$(BUILD)/stw.def
   LIB_EXT  = dll
   LIB_LINK = -shared $(BUILD)/stw.lib
-  SYS_LIBS = -lws2_32
+  SYS_LIBS = -lws2_32 -lpthread
 endif
 
 CFLAGS  = -w -ffp-contract=off -I runtime -I $(BUILD) $(SDL_CFLAGS)
@@ -48,9 +49,9 @@ RTFLAGS = $(CFLAGS) -DSTW_RUNTIME -O1 -g
 # Runtime sources (the "console"). Everything that depends on the game is generated into build/ and kept out of these.
 RT_SRCS = runtime/main.c runtime/kernel.c runtime/kobj.c runtime/kfile.c runtime/lib.c runtime/nv2a.c runtime/xapi.c runtime/audio.c runtime/display.c \
           runtime/display_sdl.c runtime/input.c runtime/gpu_sdl.c runtime/shader.c runtime/vsh.c runtime/psh.c runtime/xiso.c runtime/paths.c \
-          runtime/pad.c runtime/gamelib.c runtime/prepare.c runtime/sha.c runtime/fnhist.c runtime/coop.c
+          runtime/pad.c runtime/gamelib.c runtime/prepare.c runtime/sha.c runtime/fnhist.c runtime/coop.c runtime/guestmem.c runtime/update.c
 RT_HDRS = runtime/kernel.h runtime/rt.h runtime/lib.h runtime/gametables.h runtime/pad.h runtime/input.h runtime/paths.h runtime/plat.h \
-          runtime/gpu.h runtime/display.h runtime/shader.h runtime/launcher.h runtime/prepare.h runtime/fnhist.h runtime/coop.h
+          runtime/gpu.h runtime/display.h runtime/shader.h runtime/launcher.h runtime/prepare.h runtime/fnhist.h runtime/coop.h runtime/guestmem.h runtime/update.h
 
 # The launcher: Dear ImGui (scripts/fetch_imgui.sh) with its SDL3 and SDL_GPU backends.
 IMGUI   = third_party/imgui

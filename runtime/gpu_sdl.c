@@ -24,6 +24,7 @@
 #include "shader.h"
 #include "display.h"
 #include "nv2a.h"
+#include "coop.h"
 
 #define PHYS_RAM 0x10000000u
 
@@ -1085,7 +1086,8 @@ static int ui_wcmp(const void *a, const void *b) { float x = *(const float *)a, 
 static uint32_t uf_find(uint32_t *p, uint32_t x) { while (p[x] != x) x = p[x] = p[p[x]]; return x; }
 static int ui_anchor(const GpuDraw *d) {
     if (!(display_game_aspect() > 0) || d->width != 640 || d->height != 480 || !(d->attr_mask & 1) || !d->nuniq || d->nuniq > 65536) return 0;
-    if (d->depth_enable || vsh_length(d) > 11) return 0;   /* the 2D is short programs without depth test; 3D (no w = 1 vertices to move) is not worth the work */
+    if (d->depth_enable || vsh_length(d) > 11) return 0;
+    if (coop_menu_open()) return 0;                       /* menus keep their own layout, squeezed about the centre */   /* the 2D is short programs without depth test; 3D (no w = 1 vertices to move) is not worth the work */
     static uint32_t *par, *slot, cap; static UiPiece *pc; static float *wd;
     uint32_t n = d->nuniq;
     if (n > cap) {
