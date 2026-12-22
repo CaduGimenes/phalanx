@@ -40,7 +40,7 @@ else
   EXPORT   = -Wl,--export-all-symbols -Wl,--out-implib,$(BUILD)/stw.lib -Wl,--output-def,$(BUILD)/stw.def
   LIB_EXT  = dll
   LIB_LINK = -shared $(BUILD)/stw.lib
-  SYS_LIBS = -lws2_32
+  SYS_LIBS = -lws2_32 -lpthread
 endif
 
 CFLAGS  = -w -ffp-contract=off -I runtime -I $(BUILD) $(SDL_CFLAGS)
