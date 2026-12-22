@@ -1,39 +1,144 @@
-name: release
-# Pushing a version tag (v1.2.3) builds the app and attaches it to a GitHub Release.
-# CI has no copy of the game, so the app is the runtime plus the tools only: the translated game code is built on the user's machine from their own disc.
+name: Release
+# Pushing a SemVer tag (v1.2.3, or v1.2.3-rc.1 for a pre-release) builds the game-free packages, checks them, writes
+# SHA256SUMS, attests their build provenance and publishes them as a GitHub Release with notes generated from the commits and
+# pull requests since the previous tag. See docs/RELEASING.md.
+#
+# CI has no copy of the game. A release is the runtime plus the tools only: the translated game code is built on the user's
+# machine, from their own disc, the first time the program runs. Nothing derived from the game is ever shipped.
+#
+# Run it by hand (Actions > Release > Run workflow) for a dry run: everything except publishing.
+
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
   workflow_dispatch:
-permissions:
-  contents: write
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  app:
-    runs-on: macos-latest
+  validate:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      publish: ${{ steps.v.outputs.publish }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Build the app
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: v
+        name: Tag, VERSION file and branch agree
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}" scripts/make_app.sh
-      - name: Check that nothing derived from the game is in the app
+          file_version=$(tr -d '[:space:]' < VERSION)
+          if [ "$REF_TYPE" = tag ]; then
+            version="${REF_NAME#v}"
+            semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+            [[ "$version" =~ $semver ]] || { echo "::error::tag $REF_NAME is not v<MAJOR>.<MINOR>.<PATCH>[-<pre-release>]"; exit 1; }
+            # the VERSION file holds the release version without the pre-release suffix (1.2.0 for v1.2.0-rc.1)
+            [ "${version%%-*}" = "$file_version" ] || { echo "::error::tag $REF_NAME does not match the VERSION file ($file_version): bump VERSION first"; exit 1; }
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::tag $REF_NAME is not on main"; exit 1; }
+            publish=true
+          else
+            version="$file_version-dryrun.${GITHUB_SHA::8}"
+            publish=false
+          fi
+          [[ "$version" == *-* ]] && prerelease=true || prerelease=false
+          echo "version=$version prerelease=$prerelease publish=$publish"
+          { echo "version=$version"; echo "prerelease=$prerelease"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+      - name: Nothing derived from the game is tracked
+        run: scripts/check_no_game_data.sh --tracked
+
+  linux:
+    name: Linux package (x86_64)
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    container: debian:trixie
+    steps:
+      - name: Install build dependencies (keep in sync with docker/Dockerfile and ci.yml)
         run: |
-          set -e
-          app="build/Spartan Total Warrior.app"
-          test ! -e "$app/Contents/Resources/game"
-          ! find "$app" \( -name 'lifted*' -o -name '*.xbe' -o -name '*.iso' -o -name 'functions.json' \) | grep .
-      - uses: actions/upload-artifact@v4
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            clang make pkg-config git ca-certificates python3 python3-venv \
+            libsdl3-dev glslang-dev glslang-tools spirv-tools
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: Spartan-Total-Warrior-macos-arm64
-          path: |
-            build/*.zip
-            build/*.dmg
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+          persist-credentials: false
+      # no cache here on purpose: a release is built from a clean checkout and freshly fetched, pinned sources
+      - name: Build and package
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          make -j"$(nproc)" build/stw-app
+          make check-shaders
+          scripts/package_linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: |
-            build/*.zip
-            build/*.dmg
-          body_path: RELEASE_NOTES.md
-          name: Spartan Total Warrior for macOS ${{ github.ref_name }}
+          name: release-linux-x86_64
+          path: build/dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the release
+    needs: [validate, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write      # create the release
+      id-token: write      # sign the provenance attestation
+      attestations: write  # store it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Check every archive and write SHA256SUMS
+        run: |
+          set -euo pipefail
+          scripts/check_no_game_data.sh dist/*.tar.gz
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Attest build provenance
+        if: needs.validate.outputs.publish == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - name: Create the GitHub Release
+        if: needs.validate.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          flags=(--draft --verify-tag --generate-notes --notes-file .github/release-notes-header.md --title "Phalanx $VERSION")
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$TAG" "${flags[@]}" dist/*
+      - name: Dry run summary
+        if: needs.validate.outputs.publish != 'true'
+        run: |
+          { echo "### Dry run: nothing was published"; echo; echo '```'; cat dist/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

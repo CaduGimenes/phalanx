@@ -1,0 +1,14 @@
+# Categories for the release notes GitHub generates from merged pull requests (gh release create --generate-notes).
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+  categories:
+    - title: Fixes
+      labels: [bug, fix]
+    - title: New features
+      labels: [enhancement, feature]
+    - title: Dependencies and CI
+      labels: [dependencies, github_actions, ci]
+    - title: Other changes
+      labels: ['*']

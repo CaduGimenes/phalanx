@@ -1,21 +1,110 @@
-name: ci
+name: CI
+# Builds and tests what can be built without the game. CI never has a game disc: it builds the game-free runtime
+# (make build/stw-app), checks the shader translator, the Python tools and the Go relay, and fails if anything derived from
+# the game is tracked by git or ends up in the package.
+
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # superseded runs of a PR or branch are cancelled; every commit on main keeps its result
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  checks:
-    runs-on: macos-latest
+  hygiene:
+    name: No game data, scripts and tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Nothing derived from the game is tracked
+        run: scripts/check_no_game_data.sh --tracked
       - name: Python tools compile
         run: python3 -m py_compile tools/*.py
-      - name: "Runtime compiles (no game needed, the generated tables are optional)"
-        run: |
-          set -e
-          for f in runtime/*.c runtime/*.m; do
-            echo "== $f"
-            clang -w -fobjc-arc -fsyntax-only -I runtime "$f"
-          done
       - name: Shell scripts parse
+        run: for f in scripts/*.sh tests/*.sh; do bash -n "$f"; done
+
+  linux:
+    name: Linux (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # the same distribution as docker/Dockerfile: it has SDL 3 and glslang packaged
+    container: debian:trixie
+    steps:
+      - name: Install build dependencies (keep in sync with docker/Dockerfile)
         run: |
-          for f in scripts/*.sh; do bash -n "$f"; done
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            clang make pkg-config git ca-certificates python3 python3-venv \
+            libsdl3-dev glslang-dev glslang-tools spirv-tools
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache fetched third-party sources (pinned in their fetch scripts)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            third_party/imgui
+            tools/oovpa
+          key: thirdparty-${{ hashFiles('scripts/fetch_imgui.sh', 'scripts/fetch_oovpa.sh') }}
+      - name: Build the runtime (no game code)
+        run: make -j"$(nproc)" build/stw-app
+      - name: Shader translator check
+        run: make check-shaders
+      - name: Package (as a release would)
+        run: VERSION="0.0.0-ci.${GITHUB_SHA::8}" scripts/package_linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phalanx-linux-x86_64-ci
+          path: build/dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  relay:
+    name: Relay server (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          check-latest: true
+          cache: false # standard library only: no modules to cache
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "gofmt needed:"; echo "$unformatted"; exit 1; fi
+      - name: go vet
+        run: go vet ./...
+      - name: go test (race detector)
+        run: go test -race -count=1 ./...
+
+  macos:
+    name: macOS (arm64, experimental)
+    # The macOS build has not been made to work on SDL_GPU yet (README: untested): it runs for information and never blocks.
+    continue-on-error: true
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: brew install sdl3 glslang spirv-cross pkg-config
+      - name: Build the runtime (no game code)
+        run: make -j"$(sysctl -n hw.ncpu)" build/stw-app
