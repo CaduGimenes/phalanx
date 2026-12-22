@@ -296,6 +296,16 @@ void tab_game(Ui &u, SDL_Window *win) {
     bool upd = u.c.check_updates != 0;
     if (ImGui::Checkbox("Check for updates at startup", &upd)) u.c.check_updates = upd;
 
+    ImGui::SeparatorText("Online (experimental)");
+    bool online = u.c.online != 0;
+    if (ImGui::Checkbox("Play online with a friend through a relay", &online)) u.c.online = online;
+    help("Both players pick the same relay and room. The first to join is player 1. The game waits for the other player before it "
+         "starts. Run the relay with server/ (docs/ONLINE.md).");
+    if (u.c.online) {
+        ImGui::InputTextWithHint("Relay", "host:27015", u.c.online_server, sizeof u.c.online_server);
+        ImGui::InputTextWithHint("Room", "phalanx", u.c.online_room, sizeof u.c.online_room);
+    }
+
     ImGui::SeparatorText("Mouse look");
     char pct[32];
     snprintf(pct, sizeof pct, "%.0f%%%%", sens_from_slider(u.sens_t) / 0.13333 * 100);

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "net.h"
 #include "fnhist.h"
 #include "lib.h"
 #include "kernel.h"
@@ -109,14 +110,19 @@ static void scripted_input(PadState *p, int port) {
     if (port == 0) input_script_mouse(p, m_l, m_r, m_shift, m_dx, m_dy);   /* every poll: the look controller pays out owed rotation after the token ends */
 }
 
+void xapi_local_pad(PadState *p) {                         /* online: this computer's controller, as port 0 reads it offline */
+    memset(p, 0, sizeof *p);
+    if (!input_poll_port(0, p)) scripted_input(p, 0);
+}
 uint32_t lib_XInputGetState(CPU *c, const uint32_t *a) {      /* (HANDLE, XINPUT_STATE *) */
     static uint32_t packet;
     PadState p;
     memset(&p, 0, sizeof p);
     int port = a[0] >= PAD_HANDLE_BASE && a[0] < PAD_HANDLE_BASE + 4 ? (int)(a[0] - PAD_HANDLE_BASE) : 0;
-    if (port == 1 && getenv("STW_SCRIPT2")) { memset(&p, 0, sizeof p); scripted_input(&p, 1); }   /* STW_SCRIPT2: port 2 runs a script */
+    if (net_pad(port, &p)) ;                                /* online: both players' inputs for this frame come from the lockstep (net.c) */
+    else if (port == 1 && getenv("STW_SCRIPT2")) { memset(&p, 0, sizeof p); scripted_input(&p, 1); }   /* STW_SCRIPT2: port 2 runs a script */
     else if (input_poll_port(port, &p)) return ERROR_DEVICE_NOT_CONNECTED;       /* a controller was unplugged */
-    if (port == 0) scripted_input(&p, 0);
+    else if (port == 0) scripted_input(&p, 0);
     if (rt_trace_fn == 3) {                                 /* function histogram: pad changes per port, and who asks for each port */
         static PadState seen[4];
         static uint32_t callers[4][8];

@@ -19,6 +19,7 @@
 #include "display.h"
 #include "input.h"
 #include "nv2a.h"
+#include "net.h"
 
 /* ---- the game's data ---- */
 #define CHARMGR        0x30ef40u      /* character manager */
@@ -95,7 +96,7 @@ static uint32_t pause_seen;           /* nv2a_frames() + 1 when the pause menu l
 int coop_enabled(void) {               /* first called once the launcher is done, before the guest starts */
     static int on = -1;
     if (on < 0) {
-        on = getenv("STW_COOP") ? atoi(getenv("STW_COOP")) != 0 : stw_settings_get().coop;
+        on = net_enabled() || (getenv("STW_COOP") ? atoi(getenv("STW_COOP")) != 0 : stw_settings_get().coop);   /* online is always two players */
         for (unsigned i = 0; on && i < sizeof hooked / sizeof *hooked; i++) map[hooked[i] >> 3] |= (uint8_t)(1u << (hooked[i] & 7));
     }
     return on;
@@ -301,7 +302,8 @@ void coop_enter(CPU *c, uint32_t fn) {
     case FN_AFTER_RENDER:              /* player 2's view is drawn: player 1's camera back */
         if (cam_restore) { memcpy(G + CAMERA, cam1, CAMERA_SIZE); memcpy(G + VIEW, view1, VIEW_SIZE); cam_restore = 0; }
         break;
-    case FN_SWAP:                      /* the frame this Swap ends shows that view */
+    case FN_SWAP:                      /* the frame this Swap ends shows that view; online, the next frame's inputs (menus too) */
+        net_frame();
         if (split) { nv2a_tag_next_frame(view_of_frame); view_of_frame = 0; }
         break;
     case FN_PAUSE_MENU:
