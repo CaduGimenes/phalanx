@@ -20,6 +20,7 @@ extern "C" {
 #include "paths.h"
 #include "plat.h"
 #include "prepare.h"
+#include "update.h"
 #include "xiso.h"
 }
 
@@ -203,6 +204,40 @@ struct Ui {
     bool play = false;
 };
 
+// A newer release (update.c): a line above the tabs, with its notes and an install button.
+static void update_banner(void) {
+    StwUpdateInfo i = stw_update_info();
+    switch (i.state) {
+    case STW_UPD_AVAILABLE: case STW_UPD_MANUAL: {
+        ImGui::TextColored(ImVec4(0.55f, 0.85f, 0.45f, 1), "Phalanx %s is available (you have %s).", i.latest, i.current);
+        ImGui::SameLine();
+        if (i.state == STW_UPD_AVAILABLE) { char b[64]; snprintf(b, sizeof b, "Update (%.0f MB)", i.size_mb); if (ImGui::SmallButton(b)) stw_update_install(); ImGui::SameLine(); }
+        if (ImGui::SmallButton("Release page")) SDL_OpenURL(i.url);
+        if (i.state == STW_UPD_MANUAL) ImGui::TextDisabled("%s", i.error);
+        if (i.notes[0] && ImGui::TreeNode("What's new")) {
+            ImGui::BeginChild("notes", ImVec2(0, 120), ImGuiChildFlags_Borders);
+            ImGui::TextWrapped("%s", i.notes);
+            ImGui::EndChild();
+            ImGui::TreePop();
+        }
+        ImGui::Separator();
+        break;
+    }
+    case STW_UPD_INSTALLING: ImGui::TextDisabled("Updating to %s: %s", i.latest, i.step); ImGui::Separator(); break;
+    case STW_UPD_INSTALLED:
+        ImGui::TextColored(ImVec4(0.55f, 0.85f, 0.45f, 1), "Phalanx %s is installed.", i.latest);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Restart now")) stw_update_restart();
+        ImGui::TextDisabled("The new version prepares the game again on its first start (a few minutes).");
+        ImGui::Separator();
+        break;
+    case STW_UPD_FAILED:
+        if (i.latest[0]) { ImGui::TextColored(ImVec4(0.9f, 0.5f, 0.4f, 1), "Update to %s failed: %s", i.latest, i.error); ImGui::Separator(); }
+        break;
+    default: break;
+    }
+}
+
 void tab_game(Ui &u, SDL_Window *win) {
     ImGui::SeparatorText("Game");
     bool copying = copy_job.busy, preparing = prep_job.busy;
@@ -258,6 +293,8 @@ void tab_game(Ui &u, SDL_Window *win) {
     if (ImGui::Checkbox("Full screen (F10 in game)", &full)) u.c.fullscreen = full;
     if (ImGui::Checkbox("Two players (experimental)", &coop)) u.c.coop = coop;
     if (ImGui::Checkbox("Show this window at startup (hold Alt while the game starts to bring it back)", &show)) u.c.show_launcher = show;
+    bool upd = u.c.check_updates != 0;
+    if (ImGui::Checkbox("Check for updates at startup", &upd)) u.c.check_updates = upd;
 
     ImGui::SeparatorText("Mouse look");
     char pct[32];
@@ -395,6 +432,7 @@ extern "C" void stw_launcher_run(SDL_Window *win, SDL_GPUDevice *dev) {
     if (getenv("STW_RES")) { int v = atoi(getenv("STW_RES")); if (v >= 0 && v <= 4) u.c.scale = v; }
     u.sens_t = (float)slider_from_sens(u.c.sens);
     if (getenv("STW_LAUNCHERPICK")) handle_path(getenv("STW_LAUNCHERPICK"));     // debug: feed a path to the same code the file dialogs use
+    stw_update_check();                                       // a newer release? (in the background; update.c)
     while (!u.play) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -442,6 +480,7 @@ extern "C" void stw_launcher_run(SDL_Window *win, SDL_GPUDevice *dev) {
         ImGui::SetNextWindowSize(vp->WorkSize);
         ImGui::Begin("launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
         float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+        update_banner();
         ImGui::BeginChild("tabs", ImVec2(0, -footer));
         if (ImGui::BeginTabBar("tabs")) {
             if (ImGui::BeginTabItem("Game and display")) { tab_game(u, win); ImGui::EndTabItem(); }

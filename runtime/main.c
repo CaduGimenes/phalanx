@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include "kernel.h"
 #include "guestmem.h"
+#include "update.h"
 #include "paths.h"
 #include "input.h"
 #include "lib.h"
@@ -182,6 +183,7 @@ static void start_windowed(void) {                            /* called by the w
 int main(int argc, char **argv) {
     guestmem_install_fault_handlers();
     g_argc = argc; g_argv = argv;
+    stw_update_init(argv);
     if (strcmp(stw_resources_dir(), ".") && !getenv("STW_NOLOG") && !isatty(2)) {   /* started from Finder: keep the log where a bug report can find it */
         char lp[1200];
         stw_path(lp, sizeof lp, "stw.log");

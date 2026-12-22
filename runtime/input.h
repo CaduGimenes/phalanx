@@ -28,6 +28,7 @@ typedef struct {
     double sens; int scale; int hud; int fullscreen; int show_launcher;
     int widescreen;                                /* 0 = 4:3 (the console's picture), 1 = 16:9 anamorphic */
     int coop;                                      /* two players, split screen (experimental; coop.c) */
+    int check_updates;                             /* the launcher looks for a newer release at startup (update.c) */
     char game_root[1024];                          /* folder with the extracted disc ("" = <data dir>/game) */
     char iso[1024];                                /* the disc image it was extracted from (informational) */
     /* quality extras (launcher "Quality" tab) */
