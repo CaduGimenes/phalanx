@@ -215,6 +215,35 @@ static uint32_t type_size(uint32_t type) { return type == 2 ? 4 : (type == 1 || 
 /* One bound vertex array, resolved once per draw (the DMA object lookup is far too slow to repeat per vertex). */
 typedef struct { uint32_t base, stride, type, count; } ArrAttr;
 
+/* decode_attr for one attribute of every vertex of a draw, with the type's work out of the loop: out = vb + slot * 4, every
+ * vstride * 4 floats; the values are exactly decode_attr's. */
+static void decode_array(const ArrAttr *a, const uint32_t *uid, uint32_t n, float *out, uint32_t vstride) {
+    const size_t step = (size_t)vstride * 4;
+    const uint32_t c = a->count < 4 ? a->count : 4;
+#define SRC(u) (G + (uint32_t)(a->base + uid[u] * a->stride))
+#define EACH for (uint32_t u = 0; u < n; u++, out += step)
+    switch (a->type) {
+    case 2:
+        if (c == 4) { EACH memcpy(out, SRC(u), 16); }
+        else if (c == 3) { EACH { memcpy(out, SRC(u), 12); out[3] = 1; } }
+        else if (c == 2) { EACH { memcpy(out, SRC(u), 8); out[2] = 0; out[3] = 1; } }
+        else EACH { out[0] = out[1] = out[2] = 0; out[3] = 1; memcpy(out, SRC(u), 4); }   /* c == 1 */
+        break;
+    case 0: EACH { const uint8_t *p = SRC(u); out[0] = p[2] / 255.f; out[1] = p[1] / 255.f; out[2] = p[0] / 255.f; out[3] = p[3] / 255.f; } break;
+    case 4: EACH { const uint8_t *p = SRC(u); out[0] = out[1] = out[2] = 0; out[3] = 1; for (uint32_t i = 0; i < c; i++) out[i] = p[i] / 255.f; } break;
+    case 1: EACH { const uint8_t *p = SRC(u); out[0] = out[1] = out[2] = 0; out[3] = 1; for (uint32_t i = 0; i < c; i++) { int16_t x; memcpy(&x, p + 2 * i, 2); out[i] = x / 32767.f; } } break;
+    case 5: EACH { const uint8_t *p = SRC(u); out[0] = out[1] = out[2] = 0; out[3] = 1; for (uint32_t i = 0; i < c; i++) { int16_t x; memcpy(&x, p + 2 * i, 2); out[i] = (float)x; } } break;
+    case 6: EACH {
+        uint32_t v; memcpy(&v, SRC(u), 4);
+        int32_t x = (int32_t)(v << 21) >> 21, y = (int32_t)(v << 10) >> 21, z = (int32_t)v >> 22;
+        out[0] = x / 1023.f; out[1] = y / 1023.f; out[2] = z / 511.f; out[3] = 1;
+    } break;
+    default: EACH { out[0] = out[1] = out[2] = 0; out[3] = 1; } break;
+    }
+#undef EACH
+#undef SRC
+}
+
 /* Growable scratch buffers that live across draws (flush_draw only runs on the device thread). */
 static void *scratch(void **p, size_t *cap, size_t need) {
     if (need > *cap) { size_t n = *cap ? *cap : 4096; while (n < need) n *= 2; *p = realloc(*p, n); *cap = n; }
@@ -370,11 +399,7 @@ static void flush_draw(void) {
         nsub = total;
         vstride = nact ? nact : 1;
         float *vb = scratch((void **)&vtx_buf, &vtx_cap, (size_t)nuniq * vstride * 16);
-        for (uint32_t u = 0; u < nuniq; u++) {
-            float *v = vb + (size_t)u * vstride * 4;
-            for (uint32_t a = 0; a < nact; a++)
-                decode_attr(arr[a].type, arr[a].count, G + (uint32_t)(arr[a].base + uid[u] * arr[a].stride), v + a * 4);
-        }
+        for (uint32_t a = 0; a < nact; a++) decode_array(&arr[a], uid, nuniq, vb + a * 4, vstride);
         vsrc = vb;
     } else if (pg.n_imm) {                                  /* immediate mode: every vertex carries all 16 attributes */
         nsub = nuniq = pg.n_imm; vstride = 16; mask = 0xFFFF; vsrc = pg.imm;

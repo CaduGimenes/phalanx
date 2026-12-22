@@ -23,6 +23,7 @@
 #include "paths.h"
 #include "shader.h"
 #include "display.h"
+#include "nv2a.h"
 
 #define PHYS_RAM 0x10000000u
 
@@ -64,7 +65,7 @@ static void map_clear(Map *m, MapFree f) {
 }
 
 static Map pso_cache, vs_cache, fs_cache, depth_cache, tex_cache, sampler_cache, view_cache;
-typedef struct { SDL_GPUTexture *tex; uint64_t hash; } TexEnt;
+typedef struct { SDL_GPUTexture *tex; uint64_t hash; size_t bytes; uint32_t seen; } TexEnt;   /* seen: nv2a_frames() + 1 of the last hash check */
 
 static uint64_t h64(const void *p, size_t n, uint64_t h) {
     const uint8_t *b = p;
@@ -858,11 +859,13 @@ static SDL_GPUTexture *get_texture(const GpuTex *t) {
     SDL_GPUTexture *alias = target_texture(t);
     if (alias) { tex_was_alias = 1; return alias; }
     uint32_t w = t->width, h = t->height;
+    int snap = 0;
     for (int i = 0; i < ntargets; i++)                     /* a snapshot of render-target memory: bring guest memory up to date first */
         if ((targets[i].written || targets[i].dirty) && t->addr < targets[i].addr + targets[i].pitch * targets[i].h && targets[i].addr < t->addr + w * h * 4) {
             static int tw = -1; if (tw < 0) tw = getenv("STW_TEXWAIT") != NULL;
             if (tw) fprintf(stderr, "[texwait] prog=%#x color=%#x blend=%d depth=%d verts=%u tex fmt=%#x %ux%u pitch=%#x @%#x vs target @%#x %ux%u pitch=%#x\n", dbg_d->psh.stage_program, dbg_d->color_addr, dbg_d->blend_enable, dbg_d->depth_enable, dbg_d->nverts, t->format, w, h, t->pitch, t->addr, targets[i].addr, targets[i].w, targets[i].h, targets[i].pitch);
             wait_gpu(2);
+            snap = 1;
             break;
         }
     uint32_t nlev = 1;
@@ -871,10 +874,15 @@ static SDL_GPUTexture *get_texture(const GpuTex *t) {
         while (m > 1) { m >>= 1; maxl++; }
         nlev = t->mip_levels < maxl ? t->mip_levels : maxl;
     }
-    uint64_t hash = hash_mem(G + t->addr, tex_src_bytes(t, nlev));
+    size_t bytes = tex_src_bytes(t, nlev);
     uint64_t key = h64w(h64w(h64w(h64w(4, t->addr), t->format), (uint64_t)w << 16 | h), t->pitch);
     TexEnt *ent = map_get(&tex_cache, key);
-    if (ent && ent->hash == hash) return ent->tex;
+    /* Hashing the whole texture for every draw that binds it is costly (thousands of draws a frame): a texture is checked once a frame.
+     * A snapshot of render-target memory can change between draws of the same frame, so it is always checked. */
+    uint32_t now = nv2a_frames() + 1;
+    if (ent && !snap && ent->seen == now && ent->bytes == bytes) return ent->tex;
+    uint64_t hash = hash_mem(G + t->addr, bytes);
+    if (ent && ent->hash == hash && ent->bytes == bytes) { ent->seen = now; return ent->tex; }
     uint32_t *px = decode_level(t, t->addr, w, h);
     if (!px) return white_tex;
     if (getenv("STW_DUMPTEX") && t->format == strtoul(getenv("STW_DUMPTEX"), NULL, 16)) {
@@ -906,7 +914,7 @@ static SDL_GPUTexture *get_texture(const GpuTex *t) {
     SDL_EndGPUCopyPass(cp);
     if (!ent) { ent = calloc(1, sizeof *ent); map_put(&tex_cache, key, ent); }
     else bury(ent->tex);
-    ent->tex = tex; ent->hash = hash;
+    ent->tex = tex; ent->hash = hash; ent->bytes = bytes; ent->seen = now;
     return tex;
 }
 
@@ -1122,15 +1130,17 @@ static int ui_anchor(const GpuDraw *d) {
 static float ui_squeeze(const GpuDraw *d) {
     double ar = display_game_aspect() > 0 ? display_game_aspect() : gpu_widescreen() ? 16.0 / 9.0 : 4.0 / 3.0;
     if (fabs(ar - 4.0 / 3.0) < 1e-3 || d->width != 640 || d->height != 480) return 1.f;
-    if (vsh_length(d) <= 11) {
-        float mnx = 1e30f, mxx = -1e30f;
-        for (uint32_t i = 0; i < d->nverts; i++) {
-            const float *vp = d->verts + (size_t)d->indices[i] * d->vstride * 4;
-            const float *p0 = (d->attr_mask & 1) ? vp : d->cur[0];
-            if (p0[0] < mnx) mnx = p0[0];
-            if (p0[0] > mxx) mxx = p0[0];
+    if (vsh_length(d) <= 11) {                            /* a full-width quad (post-processing) is not squeezed */
+        if (!(d->attr_mask & 1)) { if (d->cur[0][0] <= 1.f && d->cur[0][0] >= 639.f) return 1.f; }
+        else {
+            float mnx = 1e30f, mxx = -1e30f;
+            const float *vp = d->verts;
+            for (uint32_t i = 0; i < d->nuniq; i++, vp += (size_t)d->vstride * 4) {   /* the draw's vertices, in order: no index lookups */
+                if (vp[0] < mnx) mnx = vp[0];
+                if (vp[0] > mxx) mxx = vp[0];
+            }
+            if (mnx <= 1.f && mxx >= 639.f) return 1.f;
         }
-        if (mnx <= 1.f && mxx >= 639.f) return 1.f;
     }
     return (float)(4.0 / 3.0 / ar);                          /* 0.75 for 16:9 */
 }

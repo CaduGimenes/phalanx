@@ -210,17 +210,31 @@ static const char *PRELUDE =
 char *vsh_to_glsl(const uint32_t *prog, int start, int nslots) {
     Str s = {0}, body = {0};
     sadd(&s, "%s", PRELUDE);
-    int has_final = 0;
+    int has_final = 0, len = 0;
     for (int i = start; i < nslots; i++) {
         const uint32_t *t = &prog[i * 4];
         sadd(&body, "  /* %d: %08x %08x %08x */\n", i, t[1], t[2], t[3]);
         token(&body, t);
+        len++;
         if (F(t, FLD_FINAL)) { has_final = 1; break; }
     }
     (void)has_final;
     /* NV2A window coordinates have pixel centres on integers; the host's (SDL_GPU, all backends) are at +0.5. Without this shift quads written for the
      * hardware ([-0.5, w-0.5) post-process passes, [0, 63) letterbox bars) lose their last row/column and sample off-phase. */
     const float pixoff = 0.5f;
+    /* 2D elements kept at their edge of the picture (co-op split screen, gpu_sdl.c ui_anchor): the program runs a second time, on the
+     * middle of this vertex's element. Only short programs are 2D, so only they carry the second copy (it doubles the compile time). */
+    Str anc = {0};
+    if (len <= 11) sadd(&anc,
+        "  if (surf.anchor > 0.5) {\n"
+        "    vec4 v0 = verts[uint(surf.anchor_in.x) + uint(gl_VertexIndex)]; vec4 oPos=vec4(0), oD0=vec4(1), oD1=vec4(0), oB0=vec4(1), oB1=vec4(0), oFog=vec4(0), oPts=vec4(1);\n"
+        "    vec4 oT0=vec4(0), oT1=vec4(0), oT2=vec4(0), oT3=vec4(0); int A0 = 0, _temp_addr = 0;\n"
+        "    vec4 R0=vec4(0),R1=vec4(0),R2=vec4(0),R3=vec4(0),R4=vec4(0),R5=vec4(0),R6=vec4(0),R7=vec4(0),R8=vec4(0),R9=vec4(0),R10=vec4(0),R11=vec4(0),_temp_vec=vec4(0),_temp_r12=vec4(0);\n"
+        "#define R12 oPos\n"
+        "%s"
+        "#undef R12\n"
+        "    anchor_x = (2.0 * (oPos.x * surf.aa.x + %g) - surf.size.x) / surf.size.x;\n"
+        "  }\n", body.p ? body.p : "", pixoff);
     sadd(&s,
         "void main() {\n"
         "  uint vp = vk.base + uint(gl_VertexIndex) * vk.stride;\n");          /* base: where this draw's vertices start in the shared vertex buffer (float4 units) */
@@ -235,15 +249,7 @@ char *vsh_to_glsl(const uint32_t *prog, int start, int nslots) {
         "%s"
         "#undef R12\n"
         "  oPos.w = clampAwayZeroInf(oPos.w);\n"
-        "  if (surf.anchor > 0.5) {\n"          /* 2D elements kept at their edge of the picture: where the program puts the middle of this vertex's element */
-        "    vec4 v0 = verts[uint(surf.anchor_in.x) + uint(gl_VertexIndex)]; vec4 oPos=vec4(0), oD0=vec4(1), oD1=vec4(0), oB0=vec4(1), oB1=vec4(0), oFog=vec4(0), oPts=vec4(1);\n"
-        "    vec4 oT0=vec4(0), oT1=vec4(0), oT2=vec4(0), oT3=vec4(0); int A0 = 0, _temp_addr = 0;\n"
-        "    vec4 R0=vec4(0),R1=vec4(0),R2=vec4(0),R3=vec4(0),R4=vec4(0),R5=vec4(0),R6=vec4(0),R7=vec4(0),R8=vec4(0),R9=vec4(0),R10=vec4(0),R11=vec4(0),_temp_vec=vec4(0),_temp_r12=vec4(0);\n"
-        "#define R12 oPos\n"
         "%s"
-        "#undef R12\n"
-        "    anchor_x = (2.0 * (oPos.x * surf.aa.x + %g) - surf.size.x) / surf.size.x;\n"
-        "  }\n"
         "  oPos.xy *= surf.aa;\n"                      /* antialiased surfaces: programs emit logical window coordinates; the buffer holds aa.x * aa.y samples per pixel */
         "  oPos.xy = vec2((2.0 * (oPos.x + %g) - surf.size.x) / surf.size.x, -(2.0 * (oPos.y + %g) - surf.size.y) / surf.size.y);\n"
         "  if (surf.xsq != 1.0 && abs(oPos.w - 1.0) < 1e-3) {\n"   /* widescreen: orthographic (w = 1) elements are squeezed so the stretched picture keeps their proportions */
@@ -254,7 +260,7 @@ char *vsh_to_glsl(const uint32_t *prog, int start, int nslots) {
         "  oPos.z = oPos.z / surf.clip_range.y;\n"
         "  oPos.xyz *= oPos.w;\n"
         "  gl_Position = oPos; OUT.d0 = oD0; OUT.d1 = oD1; OUT.b0 = oB0; OUT.b1 = oB1; OUT.fog = oFog;\n"
-        "  OUT.t0 = oT0; OUT.t1 = oT1; OUT.t2 = oT2; OUT.t3 = oT3; }\n", body.p ? body.p : "", body.p ? body.p : "", pixoff, pixoff, pixoff);
-    free(body.p);
+        "  OUT.t0 = oT0; OUT.t1 = oT1; OUT.t2 = oT2; OUT.t3 = oT3; }\n", body.p ? body.p : "", anc.p ? anc.p : "", pixoff, pixoff);
+    free(body.p); free(anc.p);
     return s.p;
 }
