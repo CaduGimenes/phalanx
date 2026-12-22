@@ -346,7 +346,7 @@ static void present_dump(SDL_GPUTexture *const *shown, int nv, Uint32 w, Uint32 
 }
 
 static double view_shape;                                  /* width / height of view 0's area, from the last present */
-double display_view_shape(void) { return __atomic_load_n((volatile double *)&view_shape, __ATOMIC_RELAXED); }
+double display_view_shape(void) { double v; __atomic_load(&view_shape, &v, __ATOMIC_RELAXED); return v; }   /* the generic form: older clang has no _n for double */
 /* Main thread: draw the visible views to the window. */
 static void present_now(void) {
     load_quality();
@@ -358,7 +358,7 @@ static void present_now(void) {
     SDL_GPUTexture *sw = NULL;
     Uint32 sw_w = 0, sw_h = 0;
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &sw, &sw_w, &sw_h) || !sw) { SDL_SubmitGPUCommandBuffer(c); return; }
-    { double ax, ay, aw, ah; view_area(0, sw_w, sw_h, &ax, &ay, &aw, &ah); if (ah > 0) view_shape = aw / ah; }
+    { double ax, ay, aw, ah; view_area(0, sw_w, sw_h, &ax, &ay, &aw, &ah); if (ah > 0) { double v = aw / ah; __atomic_store(&view_shape, &v, __ATOMIC_RELAXED); } }
     pthread_mutex_lock(&front_lock);
     int nv = split_mode ? 2 : 1;
     SDL_GPUTexture *shown[NVIEWS] = { 0 };
