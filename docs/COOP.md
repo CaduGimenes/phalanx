@@ -16,8 +16,9 @@ controller the game pauses with its own message asking to reconnect controller p
   player 1 once player 1 is in the world, and again whenever the level spawns player 1 again.
 * Each half of the window has its own camera, which follows its player and turns with that player's right stick.
 * Each half has its own HUD (health and the rest of the player's HUD).
-* Each half is drawn for its own shape (8:3 in a 4:3 window, split top / bottom), so there are no bars at its sides; the 2D parts of
-  the HUD keep their proportions, as in widescreen.
+* Each half is drawn for its own shape (8:3 in a 4:3 window, split top / bottom), so there are no bars at its sides. The 2D parts of
+  the HUD keep their proportions, as in widescreen, and stay at their edge of the half: health and compass on the left, the boss bar on
+  the right, text in the middle. An element that slides across the screen (the boss name as it appears) jumps when it crosses a third.
 
 ## Limits
 
@@ -44,5 +45,9 @@ named at the top of the file.
   frame before player 2's picture.
 * **HUD.** Player 2's copy of the HUD is updated with player 2 as the player. The HUD's sprites are shared by the whole frame and the
   picture shows the update that ran last, so player 2's update runs after player 1's in the frames before player 2's picture.
+* **HUD at the edges.** The HUD draws several elements at once (health, the boss bar and the compass are one draw). For each 2D draw
+  without depth test, `gpu_sdl.c` joins its triangles into pieces and pieces close along x into elements, and gives every vertex the
+  middle of its element. The vertex shader runs the game's program on that point too: an element whose middle is in the left third
+  of the picture is squeezed about the left edge, in the right third about the right edge, otherwise about the centre.
 * **Halves.** At each Swap the game queues the view of the frame it ends; when the GPU reaches that frame's end it tags the frame buffer
   just drawn with the view (`nv2a_tag_next_frame`, `display_tag_buffer`), and the presenter sends the buffer to that half of the window.

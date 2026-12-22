@@ -282,7 +282,7 @@ typedef struct {
     SDL_GPUSampler *smp[4];
     uint32_t ioff, nidx;
     float consts[192 * 4];
-    float surf[8];
+    float surf[12];
     VInfo vk;
     PshConsts k;
 } DrawRec;
@@ -1066,6 +1066,59 @@ static int vsh_length(const GpuDraw *d) {
     for (int i = d->vsh_start; i < 136; i++) { n++; if (d->vsh[i * 4 + 3] & 1) break; }
     return n;
 }
+/* Co-op split screen: 2D elements keep to their edge of the half. The HUD draws several elements at once (health, the boss bar and
+ * the compass are one draw), so the draw is cut into elements: its triangles are joined into pieces, and pieces that overlap or are
+ * close along x make one element. Each vertex gets the middle of its element (in the program's input positions); the shader works
+ * out where the program puts that point and squeezes the element about the left edge, the right edge or the centre. */
+static float *ui_mid; static uint32_t ui_mid_cap;   /* nuniq float4: the middle of each vertex's element */
+typedef struct { float lo[4], hi[4]; uint32_t root; } UiPiece;
+static int ui_piece_cmp(const void *a, const void *b) { float x = ((const UiPiece *)a)->lo[0], y = ((const UiPiece *)b)->lo[0]; return (x > y) - (x < y); }
+static int ui_wcmp(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
+static uint32_t uf_find(uint32_t *p, uint32_t x) { while (p[x] != x) x = p[x] = p[p[x]]; return x; }
+static int ui_anchor(const GpuDraw *d) {
+    if (!(display_game_aspect() > 0) || d->width != 640 || d->height != 480 || !(d->attr_mask & 1) || !d->nuniq || d->nuniq > 65536) return 0;
+    if (d->depth_enable || vsh_length(d) > 11) return 0;   /* the 2D is short programs without depth test; 3D (no w = 1 vertices to move) is not worth the work */
+    static uint32_t *par, *slot, cap; static UiPiece *pc; static float *wd;
+    uint32_t n = d->nuniq;
+    if (n > cap) {
+        cap = n; par = realloc(par, n * 4); slot = realloc(slot, n * 4); pc = realloc(pc, n * sizeof *pc); wd = realloc(wd, n * 4);
+    }
+    if (n > ui_mid_cap) { ui_mid_cap = n; ui_mid = realloc(ui_mid, (size_t)n * 16); }
+    for (uint32_t i = 0; i < n; i++) par[i] = i;
+    for (uint32_t i = 0; i + 2 < d->nverts; i += 3) {    /* triangles sharing a vertex are one piece */
+        uint32_t a = uf_find(par, d->indices[i]), b = uf_find(par, d->indices[i + 1]), c = uf_find(par, d->indices[i + 2]);
+        par[b] = a; par[uf_find(par, c)] = a;
+    }
+    uint32_t np = 0;
+    for (uint32_t i = 0; i < n; i++) slot[i] = ~0u;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t r = uf_find(par, i);
+        const float *v = d->verts + (size_t)i * d->vstride * 4;
+        if (slot[r] == ~0u) { slot[r] = np; UiPiece *q = &pc[np++]; q->root = r; memcpy(q->lo, v, 16); memcpy(q->hi, v, 16); }
+        UiPiece *q = &pc[slot[r]];
+        for (int k = 0; k < 4; k++) { if (v[k] < q->lo[k]) q->lo[k] = v[k]; if (v[k] > q->hi[k]) q->hi[k] = v[k]; }
+    }
+    qsort(pc, np, sizeof *pc, ui_piece_cmp);
+    for (uint32_t i = 0; i < np; i++) wd[i] = pc[i].hi[0] - pc[i].lo[0];
+    qsort(wd, np, 4, ui_wcmp);
+    float span = pc[np - 1].hi[0] - pc[0].lo[0];
+    for (uint32_t i = 0; i < np; i++) span = fmaxf(span, pc[i].hi[0] - pc[0].lo[0]);
+    float gap = fmaxf(2.f * wd[np / 2], 0.05f * span);   /* farther apart than two typical pieces (letters, parts of a bar): another element */
+    for (uint32_t i = 0; i < np;) {
+        uint32_t j = i + 1; float lo[4], hi[4], right = pc[i].hi[0];
+        memcpy(lo, pc[i].lo, 16); memcpy(hi, pc[i].hi, 16);
+        while (j < np && pc[j].lo[0] <= right + gap) {
+            for (int k = 0; k < 4; k++) { lo[k] = fminf(lo[k], pc[j].lo[k]); hi[k] = fmaxf(hi[k], pc[j].hi[k]); }
+            right = fmaxf(right, pc[j].hi[0]); j++;
+        }
+        for (uint32_t k = i; k < j; k++) slot[pc[k].root] = i;   /* the element of each piece: its first piece */
+        float mid[4]; for (int k = 0; k < 4; k++) mid[k] = (lo[k] + hi[k]) / 2;
+        memcpy(pc[i].lo, mid, 16);                                 /* (that piece is not read again) */
+        i = j;
+    }
+    for (uint32_t i = 0; i < n; i++) memcpy(ui_mid + (size_t)i * 4, pc[slot[uf_find(par, i)]].lo, 16);
+    return 1;
+}
 static float ui_squeeze(const GpuDraw *d) {
     double ar = display_game_aspect() > 0 ? display_game_aspect() : gpu_widescreen() ? 16.0 / 9.0 : 4.0 / 3.0;
     if (fabs(ar - 4.0 / 3.0) < 1e-3 || d->width != 640 || d->height != 480) return 1.f;
@@ -1124,8 +1177,11 @@ void gpu_draw(const GpuDraw *d) {
     SDL_GPUGraphicsPipeline *pso = get_pso(d, ns);
     SDL_GPUTexture *ct = color_target(d);
     SDL_GPUTexture *dt = depth_target(d->zeta_addr, d->width, d->height, 1);
-    size_t vlen = ((size_t)d->nuniq * d->vstride * 16 + 15) & ~(size_t)15, ilen = (size_t)d->nverts * 4;
-    if (!pso || !ct || !dt || vlen + ilen + 256 > VRING_SIZE) { pthread_mutex_unlock(&gpu_lock); return; }
+    float sq = ui_squeeze(d);
+    int anchor = sq != 1.f && ui_anchor(d);
+    size_t vlen = ((size_t)d->nuniq * d->vstride * 16 + 15) & ~(size_t)15, ilen = ((size_t)d->nverts * 4 + 15) & ~(size_t)15;
+    size_t alen = anchor ? (size_t)d->nuniq * 16 : 0;
+    if (!pso || !ct || !dt || vlen + ilen + alen + 256 > VRING_SIZE) { pthread_mutex_unlock(&gpu_lock); return; }
 
     /* textures first: aliasing a target and snapshots may encode the pass so far */
     DrawRec r;
@@ -1143,7 +1199,7 @@ void gpu_draw(const GpuDraw *d) {
     }
     /* sampling a target written earlier in the pass being recorded needs that pass encoded first */
     if (pass.open) for (int i = 0; i < 4; i++) if (r.tex[i] == pass.color || r.tex[i] == pass.resolve) { end_encoder(); break; }
-    if (vring_off + vlen + ilen + 256 > VRING_SIZE) end_encoder();
+    if (vring_off + vlen + ilen + alen + 256 > VRING_SIZE) end_encoder();
 
     SDL_GPUTexture *ctex = ct, *rtex = NULL;
     if (ns > 1) {
@@ -1180,12 +1236,14 @@ void gpu_draw(const GpuDraw *d) {
         r.bc = const_alpha ? (SDL_FColor){ a, a, a, a } : (SDL_FColor){ rr, g, b, a };
     }
     uint32_t aamode = (d->surface_format >> 12) & 0xF;
-    float surf[8] = { (float)d->width, (float)d->height, d->clip_min, d->clip_max, aamode >= 1 ? 2.f : 1.f, aamode >= 2 ? 2.f : 1.f, ui_squeeze(d), 0.f };
+    size_t voff = vring_off, ioff = vring_off + vlen, aoff = ioff + ilen;
+    float surf[12] = { (float)d->width, (float)d->height, d->clip_min, d->clip_max, aamode >= 1 ? 2.f : 1.f, aamode >= 2 ? 2.f : 1.f, sq, (float)anchor,
+                       (float)(aoff / 16), 0, 0, 0 };   /* anchor: where the middles of the elements are, in float4 units */
     memcpy(r.surf, surf, sizeof surf);
-    size_t voff = vring_off, ioff = vring_off + vlen;
     memcpy(vstage + voff, d->verts, (size_t)d->nuniq * d->vstride * 16);
-    memcpy(vstage + ioff, d->indices, ilen);
-    vring_off = (ioff + ilen + 255) & ~(size_t)255;
+    memcpy(vstage + ioff, d->indices, (size_t)d->nverts * 4);
+    if (alen) memcpy(vstage + aoff, ui_mid, alen);
+    vring_off = (aoff + alen + 255) & ~(size_t)255;
     r.vk.mask = d->attr_mask; r.vk.stride = d->vstride; r.vk.base = (uint32_t)(voff / 16); r.vk.pad = 0;
     memcpy(r.vk.cur, d->cur, sizeof r.vk.cur);
     memcpy(r.consts, d->consts, sizeof r.consts);

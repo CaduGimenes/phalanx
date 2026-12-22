@@ -202,7 +202,7 @@ static const char *PRELUDE =
     /* SDL_GPU resource layout for SPIR-V vertex shaders: storage buffers in set 0, uniform buffers in set 1 (slot = binding). */
     "layout(std430, set = 0, binding = 0) readonly buffer Verts { vec4 verts[]; };\n"
     "layout(std140, set = 1, binding = 0) uniform Consts { vec4 c[192]; };\n"
-    "layout(std140, set = 1, binding = 1) uniform SurfaceInfo { vec2 size; vec2 clip_range; vec2 aa; float xsq; float pad; } surf;\n"
+    "layout(std140, set = 1, binding = 1) uniform SurfaceInfo { vec2 size; vec2 clip_range; vec2 aa; float xsq; float anchor; vec4 anchor_in; } surf;\n"
     "layout(std140, set = 1, binding = 2) uniform VertexInfo { uint mask; uint stride; uint base; uint pad1; vec4 cur[16]; } vk;\n"
     "layout(location = 0) out VSOut { vec4 d0; vec4 d1; vec4 b0; vec4 b1; vec4 fog; vec4 t0; vec4 t1; vec4 t2; vec4 t3; } OUT;\n";
 
@@ -230,18 +230,31 @@ char *vsh_to_glsl(const uint32_t *prog, int start, int nslots) {
         "  int A0 = 0, _temp_addr = 0;\n"
         "  vec4 R0=vec4(0),R1=vec4(0),R2=vec4(0),R3=vec4(0),R4=vec4(0),R5=vec4(0),R6=vec4(0),R7=vec4(0),R8=vec4(0),R9=vec4(0),R10=vec4(0),R11=vec4(0),_temp_vec=vec4(0),_temp_r12=vec4(0);\n"
         "  vec4 oPos=vec4(0), oD0=vec4(1), oD1=vec4(0), oB0=vec4(1), oB1=vec4(0), oFog=vec4(0), oPts=vec4(1);\n"
-        "  vec4 oT0=vec4(0), oT1=vec4(0), oT2=vec4(0), oT3=vec4(0);\n"
+        "  vec4 oT0=vec4(0), oT1=vec4(0), oT2=vec4(0), oT3=vec4(0); float anchor_x = 0.0;\n"
         "#define R12 oPos\n"
         "%s"
         "#undef R12\n"
         "  oPos.w = clampAwayZeroInf(oPos.w);\n"
+        "  if (surf.anchor > 0.5) {\n"          /* 2D elements kept at their edge of the picture: where the program puts the middle of this vertex's element */
+        "    vec4 v0 = verts[uint(surf.anchor_in.x) + uint(gl_VertexIndex)]; vec4 oPos=vec4(0), oD0=vec4(1), oD1=vec4(0), oB0=vec4(1), oB1=vec4(0), oFog=vec4(0), oPts=vec4(1);\n"
+        "    vec4 oT0=vec4(0), oT1=vec4(0), oT2=vec4(0), oT3=vec4(0); int A0 = 0, _temp_addr = 0;\n"
+        "    vec4 R0=vec4(0),R1=vec4(0),R2=vec4(0),R3=vec4(0),R4=vec4(0),R5=vec4(0),R6=vec4(0),R7=vec4(0),R8=vec4(0),R9=vec4(0),R10=vec4(0),R11=vec4(0),_temp_vec=vec4(0),_temp_r12=vec4(0);\n"
+        "#define R12 oPos\n"
+        "%s"
+        "#undef R12\n"
+        "    anchor_x = (2.0 * (oPos.x * surf.aa.x + %g) - surf.size.x) / surf.size.x;\n"
+        "  }\n"
         "  oPos.xy *= surf.aa;\n"                      /* antialiased surfaces: programs emit logical window coordinates; the buffer holds aa.x * aa.y samples per pixel */
         "  oPos.xy = vec2((2.0 * (oPos.x + %g) - surf.size.x) / surf.size.x, -(2.0 * (oPos.y + %g) - surf.size.y) / surf.size.y);\n"
-        "  if (surf.xsq != 1.0 && abs(oPos.w - 1.0) < 1e-3) oPos.x *= surf.xsq;\n"   /* widescreen: orthographic (w = 1) elements are squeezed about the centre so the stretched picture keeps their proportions */
+        "  if (surf.xsq != 1.0 && abs(oPos.w - 1.0) < 1e-3) {\n"   /* widescreen: orthographic (w = 1) elements are squeezed so the stretched picture keeps their proportions */
+        "    if (surf.anchor > 0.5 && anchor_x < -1.0 / 3.0) oPos.x = -1.0 + (oPos.x + 1.0) * surf.xsq;\n"   /* about the left edge */
+        "    else if (surf.anchor > 0.5 && anchor_x > 1.0 / 3.0) oPos.x = 1.0 - (1.0 - oPos.x) * surf.xsq;\n"   /* about the right edge */
+        "    else oPos.x *= surf.xsq;\n"                                                                      /* about the centre */
+        "  }\n"
         "  oPos.z = oPos.z / surf.clip_range.y;\n"
         "  oPos.xyz *= oPos.w;\n"
         "  gl_Position = oPos; OUT.d0 = oD0; OUT.d1 = oD1; OUT.b0 = oB0; OUT.b1 = oB1; OUT.fog = oFog;\n"
-        "  OUT.t0 = oT0; OUT.t1 = oT1; OUT.t2 = oT2; OUT.t3 = oT3; }\n", body.p ? body.p : "", pixoff, pixoff);
+        "  OUT.t0 = oT0; OUT.t1 = oT1; OUT.t2 = oT2; OUT.t3 = oT3; }\n", body.p ? body.p : "", body.p ? body.p : "", pixoff, pixoff, pixoff);
     free(body.p);
     return s.p;
 }
