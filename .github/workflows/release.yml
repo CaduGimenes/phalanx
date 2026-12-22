@@ -66,29 +66,39 @@ jobs:
   linux:
     name: Linux package (x86_64)
     needs: validate
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # the oldest supported base (glibc 2.38+); SDL 3 is shipped in the package, glslang linked in (see ci.yml)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
-    container: debian:trixie
+    env:
+      MAKEFLAGS: CC=clang-20 CXX=clang++-20
     steps:
-      - name: Install build dependencies (keep in sync with docker/Dockerfile and ci.yml)
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            clang make pkg-config git ca-certificates python3 python3-venv \
-            libsdl3-dev glslang-dev glslang-tools spirv-tools
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # no cache here on purpose: a release is built from a clean checkout and freshly fetched, pinned sources
+      # no caches here on purpose: a release is built from a clean checkout and freshly fetched, pinned sources
+      - name: Install build dependencies
+        run: scripts/install_build_deps_ubuntu.sh
+      - name: Build SDL 3 and glslang (pinned)
+        run: |
+          scripts/build_linux_deps.sh
+          scripts/build_linux_deps.sh env >> "$GITHUB_ENV"
       - name: Build and package
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           make -j"$(nproc)" build/stw-app
           make check-shaders
-          scripts/package_linux.sh
+          BUNDLE_LIBS=libSDL3.so.0 LICENSES_DIR="$(scripts/build_linux_deps.sh prefix)/share/licenses" scripts/package_linux.sh
+      - name: The package loads here and on other distributions
+        run: |
+          set -euo pipefail
+          pkg=$(ls build/dist/*.tar.gz)
+          scripts/check_linux_package.sh "$pkg"
+          for image in debian:trixie fedora:latest archlinux:latest; do
+            docker run --rm -v "$PWD/scripts:/s:ro" -v "$PWD/build/dist:/d:ro" "$image" /s/check_linux_package.sh "/d/$(basename "$pkg")"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux-x86_64
@@ -96,9 +106,49 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  windows:
+    name: Windows package (x86_64, experimental)
+    needs: validate
+    # Required: a release never silently lacks an asset. The release notes mark the Windows package as experimental.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Keep LF line endings (the shell scripts break with CRLF)
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: CLANG64
+          update: true
+          cache: false
+          install: make git zip unzip
+          pacboy: >-
+            toolchain:p llvm-tools:p sdl3:p glslang:p spirv-tools:p pkgconf:p python:p python-pip:p
+      - name: Build and package
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          make -j"$(nproc)" build/stw-app
+          make check-shaders
+          scripts/package_windows.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-x86_64
+          path: build/dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish the release
-    needs: [validate, linux]
+    needs: [validate, linux, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -115,10 +165,20 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Check every archive and write SHA256SUMS
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          scripts/check_no_game_data.sh dist/*.tar.gz
-          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+          # exactly the expected assets, named Phalanx-<version>-<os>-<arch>.<ext> (the launcher's updater looks for these names)
+          expected="Phalanx-$VERSION-linux-x86_64.tar.gz Phalanx-$VERSION-windows-x86_64.zip"
+          actual=$(cd dist && ls | LC_ALL=C sort | xargs)
+          [ "$actual" = "$expected" ] || { echo "::error::assets are [$actual], expected [$expected]"; exit 1; }
+          scripts/check_no_game_data.sh dist/*.tar.gz dist/*.zip
+          for f in dist/*; do
+            top=$(case "$f" in *.zip) unzip -Z1 "$f" ;; *) tar -tzf "$f" ;; esac | cut -d/ -f1 | sort -u)
+            [ "$top" = "$(basename "$f" | sed -E 's/\.(tar\.gz|zip)$//')" ] || { echo "::error::$f must hold one top-level folder named like it"; exit 1; }
+          done
+          (cd dist && sha256sum -- * > SHA256SUMS)
           cat dist/SHA256SUMS
       - name: Attest build provenance
         if: needs.validate.outputs.publish == 'true'

@@ -14,14 +14,31 @@ What a release contains:
 
 | Asset | Contents |
 | --- | --- |
-| `Phalanx-<version>-linux-x86_64.tar.gz` | `phalanx` (the runtime alone, `make build/stw-app`), the translator (`tools/`), the runtime sources and data its first run compiles against (`runtime/`), the XbSymbolDatabase signatures (ODbL-1.0, with their licence), a capstone wheel, `LICENSE`, `THIRD_PARTY.md`, `README.md`, `build_id.txt`, `VERSION`. Made by `scripts/package_linux.sh`. |
-| `SHA256SUMS` | SHA-256 of every asset |
+| `Phalanx-<version>-linux-x86_64.tar.gz` | `phalanx` (the runtime alone, `make build/stw-app`), `lib/libSDL3.so.0` (SDL 3, built from a pinned release; the program finds it through its `$ORIGIN/lib` run path), the translator (`tools/`), the runtime sources and data its first run compiles against (`runtime/`), the XbSymbolDatabase signatures (ODbL-1.0, with their licence), a capstone wheel, `licenses/` (SDL 3, glslang, SPIRV-Tools, SPIRV-Headers), `LICENSE`, `THIRD_PARTY.md`, `README.md`, `build_id.txt`, `VERSION`. glslang and SPIRV-Tools are linked into `phalanx` statically. Made by `scripts/build_linux_deps.sh` + `scripts/package_linux.sh`. |
+| `Phalanx-<version>-windows-x86_64.zip` | **Experimental.** `phalanx.exe` (the runtime alone), the MSYS2 CLANG64 DLLs it loads (SDL 3, glslang, SPIRV-Tools, libc++, ...) with their licences in `licenses/`, `stw.lib` (the import library of `phalanx.exe` that the game DLL built on first run links against), `tools/`, `runtime/`, the signatures, a capstone wheel (`win_amd64`), `LICENSE`, `THIRD_PARTY.md`, `README.md`, `build_id.txt`, `VERSION`. Made by `scripts/package_windows.sh`. |
+| `SHA256SUMS` | SHA-256 of every asset, by file name |
+
+### Asset names and layout (the launcher's updater depends on them)
+
+The launcher's self-updater (`runtime/update.c`) finds and unpacks the assets by name, so these rules are fixed:
+
+* Every package is named `Phalanx-<version>-<os>-<arch>.<ext>`: `Phalanx-<version>-linux-x86_64.tar.gz`,
+  `Phalanx-<version>-windows-x86_64.zip` and, once macOS ships, `Phalanx-<version>-macos-arm64.tar.gz`. `<version>` is the full
+  version including any pre-release suffix (`2.0.0-alpha.1`).
+* Each archive holds exactly one top-level folder with the archive's name minus the extension
+  (`Phalanx-2.0.0-alpha.1-windows-x86_64/`), and the program at its root (`phalanx`, `phalanx.exe`).
+* Each package has a `VERSION` file at its root holding that full version.
+* `SHA256SUMS` lists every asset by that exact file name.
+
+The release workflow checks the first, second and fourth rule before publishing (exactly the expected asset names, one top-level
+folder each); the package scripts write `VERSION`.
 
 On first run the program asks for the user's own disc and translates and compiles the game on their machine
 ([BUILDING.md](BUILDING.md#the-app-what-the-release-contains-and-how-it-works)).
 
-macOS and Windows packages are not released yet: CI builds macOS as an experimental, non-blocking job, and the Windows port is not
-finished. `scripts/make_app.sh` (the macOS `.app`/`.dmg`) is kept for when the macOS build works. The online relay server (`server/`)
+The Windows package is experimental: the Windows port of the runtime is not finished, and CI builds it as a non-blocking job. A
+release, however, requires it (a release never silently lacks an asset): if the Windows build is broken, fix it or hold the release.
+macOS packages are not released yet: CI builds macOS as an experimental, non-blocking job. `scripts/make_app.sh` (the macOS `.app`/`.dmg`) is kept for when the macOS build works. The online relay server (`server/`)
 is tested by CI but not released until the game can use it ([ONLINE.md](ONLINE.md)).
 
 ## Versions and tags
@@ -49,8 +66,10 @@ is tested by CI but not released until the game can use it ([ONLINE.md](ONLINE.m
 5. The *Release* workflow then:
    1. checks the tag format, that it matches `VERSION` and that the commit is on `main`;
    2. checks that git tracks nothing derived from the game;
-   3. builds the Linux runtime in Debian trixie (the same environment as `docker/Dockerfile`), runs the shader check and packages it;
-   4. checks every archive for game data again, writes `SHA256SUMS`;
+   3. builds the Linux runtime on Ubuntu 24.04 with SDL 3 and glslang built from pinned sources (`scripts/build_linux_deps.sh`), runs
+      the shader check, packages it with SDL 3 inside, and checks that the package loads on Ubuntu, Debian, Fedora and Arch
+      (`scripts/check_linux_package.sh`); in parallel it builds and packages the Windows runtime in MSYS2 CLANG64 (`scripts/package_windows.sh`);
+   4. checks the asset names and layout, checks every archive for game data again, writes `SHA256SUMS`;
    5. creates a [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations)
       for every asset (signed through Sigstore with the workflow's identity);
    6. creates the GitHub Release, **as a draft**, with `.github/release-notes-header.md` followed by notes GitHub generates from the commits and pull
@@ -65,6 +84,7 @@ moving tags breaks the checksums and attestations they verified.
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
 gh attestation verify Phalanx-2.0.0-alpha.1-linux-x86_64.tar.gz --repo CaduGimenes/phalanx
+gh attestation verify Phalanx-2.0.0-alpha.1-windows-x86_64.zip --repo CaduGimenes/phalanx
 ```
 
 The attestation proves the file was built by this repository's release workflow from the tagged commit, not uploaded by hand.
@@ -76,19 +96,22 @@ The attestation proves the file was built by this repository's release workflow 
 | Job | What it checks |
 | --- | --- |
 | No game data, scripts and tools | `scripts/check_no_game_data.sh --tracked`; the Python tools compile; the shell scripts parse |
-| Linux (x86_64) | `make build/stw-app`, `make check-shaders`, `scripts/package_linux.sh`; the package is kept 7 days as a run artifact |
+| Linux (x86_64, portable package) | on Ubuntu 24.04: `scripts/build_linux_deps.sh` (SDL 3 and glslang from pinned sources, cached by version), `make build/stw-app`, `make check-shaders`, `scripts/package_linux.sh`, `scripts/check_linux_package.sh` on the runner and in Debian, Fedora and Arch containers; the package is kept 7 days as a run artifact |
+| Windows (x86_64, experimental) | MSYS2 CLANG64: `make build/stw-app`, `make check-shaders`, `scripts/package_windows.sh`; the zip is kept 7 days; allowed to fail until the Windows port works |
 | Relay server (Go) | `gofmt`, `go vet`, `go test -race` in `server/` |
 | macOS (arm64, experimental) | `make build/stw-app` with Homebrew SDL3; allowed to fail until the macOS build works |
 
 Third-party actions are pinned to full commit SHAs, and Dependabot (`.github/dependabot.yml`) opens weekly pull requests to update
-them and the relay server's Go dependencies. Every workflow starts with read-only permissions; only the publishing job can write.
+them and the relay server's Go dependencies. Dependabot does not see the source pins: SDL 3 and glslang/SPIRV-Tools
+(`scripts/build_linux_deps.sh`), Dear ImGui (`scripts/fetch_imgui.sh`) and XbSymbolDatabase (`scripts/fetch_oovpa.sh`) are updated by
+hand. The Windows job takes MSYS2's current packages (not pinned: MSYS2 is a rolling distribution). Every workflow starts with read-only permissions; only the publishing job can write.
 
 ## Recommended repository settings
 
 These are settings in GitHub, not files, so they are not changed by the workflows:
 
 * A tag ruleset for `v*` so only maintainers can create tags, and nobody can update or delete them.
-* Branch protection on `main` requiring the CI jobs (except macOS) to pass.
+* Branch protection on `main` requiring the CI jobs (except macOS and Windows) to pass.
 * *Settings > Actions > General*: workflow permissions "Read repository contents" (the workflows ask for more where they need it).
 * Optionally, [immutable releases](https://docs.github.com/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases),
   so published assets cannot be replaced.
