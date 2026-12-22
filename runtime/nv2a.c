@@ -1,5 +1,4 @@
 /* NV2A device thread. */
-#include <sys/resource.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +9,7 @@
 #include "gpu.h"
 #include <math.h>
 #include "rt.h"
+#include "plat.h"
 
 #define REG(off) (NV2A_BASE + (off))
 
@@ -763,8 +763,7 @@ static void *device_thread(void *arg) {
             static struct timespec last; static uint32_t f0, d0;
             if (!last.tv_sec) last = t;
             if (t.tv_sec - last.tv_sec >= 1) {
-                struct rusage ru; getrusage(RUSAGE_SELF, &ru);
-                double cpu = ru.ru_utime.tv_sec + ru.ru_utime.tv_usec * 1e-6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6;
+                double cpu = stw_process_cpu_seconds();
                 static double cpu0; static struct timespec t0w;
                 double wall = (t.tv_sec - last.tv_sec) + (t.tv_nsec - last.tv_nsec) * 1e-9; (void)t0w;
                 extern uint64_t gpu_wait_n[8], gpu_wait_ns[8];

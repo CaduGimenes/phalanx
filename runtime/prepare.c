@@ -227,10 +227,21 @@ int stw_prepare_game(const char *game_root, StwPrepLog log, StwPrepStep step, vo
     char python[1300], cc[1300], p[1400];
     static const char *const py_names[] = { "python3", "python", NULL };
     static const char *const cc_names[] = { "clang", NULL };
+    /* what to install, said for the system the user is on */
+#if defined(_WIN32)
+#define PY_HOW "Install it with: winget install Python.Python.3.12 (or from python.org, ticking \"Add python.exe to PATH\")"
+#define CC_HOW "Install llvm-mingw (github.com/mstorsjo/llvm-mingw: unpack the ucrt-x86_64 zip and add its bin folder to PATH)"
+#elif defined(__APPLE__)
+#define PY_HOW "Install the command line tools with: xcode-select --install"
+#define CC_HOW "Install the command line tools with: xcode-select --install"
+#else
+#define PY_HOW "Install it with your package manager, e.g. sudo apt install python3 python3-venv (Debian, Ubuntu), sudo dnf install python3 (Fedora), sudo pacman -S python (Arch)"
+#define CC_HOW "Install it with your package manager, e.g. sudo apt install clang (Debian, Ubuntu), sudo dnf install clang (Fedora), sudo pacman -S clang (Arch)"
+#endif
     if (!find_program(py_names, python, sizeof python))
-        FAIL("Python 3 is needed to prepare the game. Install it (python.org, or your system's package manager) and start the game again.");
+        FAIL("Python 3 is needed once, to prepare the game. " PY_HOW ", then start Phalanx again.");
     if (!find_program(cc_names, cc, sizeof cc))
-        FAIL("The clang C compiler is needed to prepare the game. Install it (macOS: xcode-select --install; Linux: your distribution's clang package; Windows: LLVM) and start the game again.");
+        FAIL("The clang C compiler is needed once, to prepare the game. " CC_HOW ", then start Phalanx again.");
     snprintf(p, sizeof p, "%s/tools/lift.py", res);
     if (!is_file(p)) FAIL("The app's tools are missing (%s/tools). Reinstall the game or run from a checkout.", res);
     stw_mkdirs(ws); stw_mkdirs(libdir);

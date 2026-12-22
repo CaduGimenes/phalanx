@@ -204,10 +204,10 @@ static uint32_t open_common(uint32_t ph, uint32_t access, uint32_t oa, uint32_t 
     f->fd = -1;
     f->isdir = isdir;
     if (!isdir) {
-        int flags = write ? O_RDWR | O_CREAT : O_RDONLY;
+        int flags = (write ? O_RDWR | O_CREAT : O_RDONLY) | STW_O_BINARY;
         if (disp == 0 || disp == 4 || disp == 5) flags |= O_TRUNC;
         f->fd = open(host, flags, 0644);
-        if (f->fd < 0 && write) f->fd = open(host, O_RDONLY);
+        if (f->fd < 0 && write) f->fd = open(host, O_RDONLY | STW_O_BINARY);
         if (f->fd < 0) return status_of_errno(errno, pathmiss);
     }
     snprintf(f->path, sizeof f->path, "%s", nt);
@@ -246,7 +246,7 @@ uint32_t k_NtReadFile(CPU *c, const uint32_t *a) {   /* Handle, Event, Apc, ApcC
     FileObj *f = fobj(a[0]);
     if (!f || f->fd < 0) return STATUS_INVALID_HANDLE;
     ssize_t n;
-    if (a[7]) n = pread(f->fd, G + a[5], a[6], (off_t)(LD32(a[7]) | ((uint64_t)LD32(a[7] + 4) << 32)));
+    if (a[7]) n = stw_pread(f->fd, G + a[5], a[6], (int64_t)(LD32(a[7]) | ((uint64_t)LD32(a[7] + 4) << 32)));
     else n = read(f->fd, G + a[5], a[6]);
     if (n < 0) return io_done(a[4], STATUS_ACCESS_DENIED, 0);
     if (n == 0 && a[6]) { io_complete(c, a[1], a[2], a[3], a[4]); return io_done(a[4], STATUS_END_OF_FILE, 0); }
@@ -257,7 +257,7 @@ uint32_t k_NtWriteFile(CPU *c, const uint32_t *a) {
     FileObj *f = fobj(a[0]);
     if (!f || f->fd < 0) return STATUS_INVALID_HANDLE;
     ssize_t n;
-    if (a[7]) n = pwrite(f->fd, G + a[5], a[6], (off_t)(LD32(a[7]) | ((uint64_t)LD32(a[7] + 4) << 32)));
+    if (a[7]) n = stw_pwrite(f->fd, G + a[5], a[6], (int64_t)(LD32(a[7]) | ((uint64_t)LD32(a[7] + 4) << 32)));
     else n = write(f->fd, G + a[5], a[6]);
     if (n < 0) return io_done(a[4], STATUS_ACCESS_DENIED, 0);
     io_complete(c, a[1], a[2], a[3], a[4]);
@@ -267,7 +267,7 @@ uint32_t k_NtFlushBuffersFile(CPU *c, const uint32_t *a) {
     (void)c;
     FileObj *f = fobj(a[0]);
     if (!f) return STATUS_INVALID_HANDLE;
-    if (f->fd >= 0) fsync(f->fd);
+    if (f->fd >= 0) stw_fsync(f->fd);
     return io_done(a[1], STATUS_SUCCESS, 0);
 }
 
