@@ -1,0 +1,35 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Phalanx",
+  "repo": "CaduGimenes/phalanx",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your Spartan: Total Warrior disc image (Xbox, USA or Europe), as an .iso you made from your own disc.",
+      "formats": [{ "type": "file", "extensions": ["iso"] }],
+      "extract": "xdvdfs",
+      "into": "game"
+    }
+  ],
+  "prepare": {
+    "label": "Translating the game for this computer (once, a few minutes)",
+    "program": ["phalanx.exe", "phalanx"],
+    "args": ["--prepare"],
+    "env": { "STW_HOME": "{data}", "STW_GAME": "{install}/game" }
+  },
+  "start": {
+    "program": ["phalanx.exe", "phalanx"],
+    "env": { "STW_HOME": "{data}", "STW_GAME": "{install}/game" }
+  },
+  "saves": ["{data}/save", "{data}/stw_settings.txt"],
+  "folders": {
+    "saves": [{ "path": "{data}/save" }],
+    "logs": [{ "path": "{data}" }]
+  },
+  "exit_codes": {
+    "0": "ok",
+    "2": "The game could not start. The reason is at the end of stw.log in the logs folder."
+  }
+}

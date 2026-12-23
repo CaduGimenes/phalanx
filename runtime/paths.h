@@ -14,5 +14,5 @@ int stw_bytes_match_build(const unsigned char *xbe, unsigned len);   /* same che
 const char *stw_resources_dir(void);                  /* STW_RESOURCES, else the program folder when it holds tools/, else "." */
 const char *stw_build_id(void);                       /* identifies this runtime build (Resources/build_id.txt, "dev" in a checkout); part of the prepared-game cache key */
 void stw_lifted_path(char *out, size_t n);            /* <data dir>/lifted/<game>-<build>/lifted.<dylib|so|dll> (STW_LIFTED overrides) */
-const char *stw_supported_xbe_hash(void);             /* the default.xbe hash this build supports (hex) */
+const char *stw_supported_xbe_hash(void);             /* the version in use: the game folder's default.xbe hash if this build accepts it (hex) */
 #endif
