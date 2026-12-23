@@ -9,7 +9,7 @@ The parts: the **relay server** in [`server/`](../server) and the **runtime clie
 ## Playing
 
 1. Run the relay somewhere both players can reach (UDP port 27015 open): `cd server && go run . -listen :27015`.
-2. In the launcher, Game and display tab, turn on "Play online with a friend through a relay" and type the relay's `host:port` and
+2. In the launcher, Online tab, turn on "Play online with a friend through a relay" and type the relay's `host:port` and
    a room name; the other player types the same. Or set `STW_ONLINE=host:port STW_ROOM=name` (co-op is turned on by itself).
 3. Start the game on both machines. Each waits for the other (the console says so), and both start together. The first to join is
    player 1 and drives the menus; each machine's controller (port 1, or keyboard and mouse) drives its own player.
