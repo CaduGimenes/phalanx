@@ -264,7 +264,7 @@ int stw_prepare_game(const char *game_root, StwPrepLog log, StwPrepStep step, vo
         remove_tree(venv);
         const char *mk[] = { python, "-m", "venv", venv, NULL };
         if ((rc = run_cmd(ws, mk, log, cancel, ctx))) FAIL(rc == -1 ? "cancelled" : "could not create the Python environment (python3 -m venv failed)");
-        const char *pip[] = { py, "-m", "pip", "install", "--no-index", "--find-links", vendor, "capstone", NULL };
+        const char *pip[] = { py, "-m", "pip", "install", "--no-index", "--no-cache-dir", "--find-links", vendor, "capstone", NULL };   /* nothing in ~/.cache */
         if ((rc = run_cmd(ws, pip, log, cancel, ctx))) FAIL(rc == -1 ? "cancelled" : "could not install capstone from %s (is the app complete?)", vendor);
       } }
 
