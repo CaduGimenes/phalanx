@@ -232,6 +232,18 @@ static void update_banner(void) {
     }
 }
 
+void tab_online(Ui &u) {
+    ImGui::SeparatorText("Online (experimental)");
+    bool online = u.c.online != 0;
+    if (ImGui::Checkbox("Play online with a friend through a relay", &online)) u.c.online = online;
+    help("Both players pick the same relay and room. The first to join is player 1. The game waits for the other player before it "
+         "starts. Run the relay with server/ (docs/ONLINE.md).");
+    if (u.c.online) {
+        ImGui::InputTextWithHint("Relay", "host:27015", u.c.online_server, sizeof u.c.online_server);
+        ImGui::InputTextWithHint("Room", "phalanx", u.c.online_room, sizeof u.c.online_room);
+    }
+}
+
 void tab_game(Ui &u, SDL_Window *win) {
     ImGui::SeparatorText("Game");
     bool copying = copy_job.busy, preparing = prep_job.busy;
@@ -289,16 +301,6 @@ void tab_game(Ui &u, SDL_Window *win) {
     if (ImGui::Checkbox("Show this window at startup (hold Alt while the game starts to bring it back)", &show)) u.c.show_launcher = show;
     bool upd = u.c.check_updates != 0;
     if (ImGui::Checkbox("Check for updates at startup", &upd)) u.c.check_updates = upd;
-
-    ImGui::SeparatorText("Online (experimental)");
-    bool online = u.c.online != 0;
-    if (ImGui::Checkbox("Play online with a friend through a relay", &online)) u.c.online = online;
-    help("Both players pick the same relay and room. The first to join is player 1. The game waits for the other player before it "
-         "starts. Run the relay with server/ (docs/ONLINE.md).");
-    if (u.c.online) {
-        ImGui::InputTextWithHint("Relay", "host:27015", u.c.online_server, sizeof u.c.online_server);
-        ImGui::InputTextWithHint("Room", "phalanx", u.c.online_room, sizeof u.c.online_room);
-    }
 
     ImGui::SeparatorText("Mouse look");
     char pct[32];
@@ -484,6 +486,7 @@ extern "C" void stw_launcher_run(SDL_Window *win, SDL_GPUDevice *dev) {
         ImGui::BeginChild("tabs", ImVec2(0, -footer));
         if (ImGui::BeginTabBar("tabs")) {
             if (ImGui::BeginTabItem("Game and display")) { tab_game(u, win); ImGui::EndTabItem(); }
+            if (ImGui::BeginTabItem("Online")) { tab_online(u); ImGui::EndTabItem(); }
             if (ImGui::BeginTabItem("Controls")) { tab_controls(u); ImGui::EndTabItem(); }
             if (ImGui::BeginTabItem("Controller")) { tab_controller(u); ImGui::EndTabItem(); }
             if (ImGui::BeginTabItem("Quality")) { tab_quality(u); ImGui::EndTabItem(); }
