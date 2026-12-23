@@ -21,6 +21,7 @@
 #include "input.h"
 #include "nv2a.h"
 #include "net.h"
+#include "pad.h"
 
 /* ---- the game's data ---- */
 #define CHARMGR        0x30ef40u      /* character manager */
@@ -49,6 +50,7 @@
 #define INPUT_SIZE     0x110u
 #define ACTIVE_PAD     0x2d4870u      /* the pad the poll copies into the input block */
 #define PAD_SIZE       0xacu          /* one pad's state in the poll's array */
+#define PAD_WAIT       0x2d4874u      /* byte: the poll waits, without drawing, until the active pad is plugged in */
 #define CAMERA         0x2fbbd0u      /* the camera manager (static) */
 #define CAMERA_SIZE    (0x2fc680u - CAMERA)
 #define VIEW           0x350340u      /* the view values the camera update writes */
@@ -208,10 +210,14 @@ static void input_player2(CPU *c) {    /* after the frame's input pass: fill pla
         }
     }
     uint32_t old = LD32(ACTIVE_PAD), a[1] = { 0 };
+    uint8_t wait = LD8(PAD_WAIT);
     ST32(ACTIVE_PAD, 1); inpoll = 1;
+    ST8(PAD_WAIT, 0);                  /* without controller 2 the poll would wait for it forever: player 2 just stands until it is plugged in */
     guest(c, FN_INPUT_POLL, inblk, 1, a, c->esp - 0x100);
+    ST8(PAD_WAIT, wait);
     inpoll = 0; ST32(ACTIVE_PAD, old);
     uint32_t p2 = player2(), pc = in_world(p2) ? LD32(p2 + CH_INPUT) : 0;
+    display_set_notice(1, pc && !(stw_pad_port_mask() & 2) ? "Connect controller 2 to play as player 2" : NULL);
     if (pc && LD32(pc + INCTRL_PAD) != inblk + 0x30) { ST32(pc + INCTRL_PAD, inblk + 0x30); ST32(pc + INCTRL_PAD2, inblk + 0xa4); }
 }
 
@@ -289,6 +295,7 @@ void coop_enter(CPU *c, uint32_t fn) {
     case FN_SYS_CLEAR:                 /* a level is unloading: the next one makes new controllers and objects */
         ctrl = inblk = 0; cam_ok = hud_ok = 0;
         kobj_set_vblank_hz(60);
+        display_set_notice(1, NULL);
         break;
     case FN_INPUT_DONE:
         if (ctrl) input_player2(c);

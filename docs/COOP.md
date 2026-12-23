@@ -8,7 +8,8 @@ Tick **Two players (experimental)** in the launcher (Display), or start with `ST
 launcher says). The window is split top / bottom; `STW_SPLIT=v` splits it side by side instead.
 
 Co-op needs two controllers: controller 1 (or the keyboard and mouse) plays player 1, controller 2 plays player 2. Without a second
-controller the game pauses with its own message asking to reconnect controller port 2, as it does when a controller is unplugged.
+controller player 2 stands still and its half of the window says "Connect controller 2 to play as player 2" until one is plugged in.
+(The game's own poll would wait for controller 2 without drawing anything, so co-op keeps it from waiting for it.)
 
 ## What works
 

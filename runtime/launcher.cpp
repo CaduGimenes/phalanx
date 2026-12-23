@@ -535,3 +535,48 @@ extern "C" void stw_launcher_run(SDL_Window *win, SDL_GPUDevice *dev) {
     ImGui::DestroyContext();
     SDL_SetWindowTitle(win, "Phalanx: Spartan: Total Warrior");
 }
+
+// ---- In-game notice: a short message over one view of the game window (co-op: "connect controller 2") ----
+// Its own ImGui context, with no platform backend and no input: the launcher's context is gone by the time the game runs.
+static ImGuiContext *notice_ctx;
+extern "C" void stw_notice_draw(SDL_GPUDevice *dev, SDL_GPUCommandBuffer *cb, SDL_GPUTexture *target, SDL_GPUTextureFormat fmt,
+                                unsigned w, unsigned h, float x, float y, float aw, float ah, const char *text) {
+    ImGuiContext *was = ImGui::GetCurrentContext();
+    if (!notice_ctx) {
+        notice_ctx = ImGui::CreateContext();
+        ImGui::SetCurrentContext(notice_ctx);
+        ImGui::GetIO().IniFilename = nullptr;
+        ImGui::StyleColorsDark();
+        ImGui_ImplSDLGPU3_InitInfo ii;
+        ii.Device = dev;
+        ii.ColorTargetFormat = fmt;
+        ImGui_ImplSDLGPU3_Init(&ii);
+    }
+    ImGui::SetCurrentContext(notice_ctx);
+    ImGuiIO &io = ImGui::GetIO();
+    io.DisplaySize = ImVec2((float)w, (float)h);
+    io.DeltaTime = 1.0f / 60;
+    float scale = ah / 260.0f;                               // about a 26th of the view's height for a line of text
+    if (scale < 1) scale = 1;
+    ImGui_ImplSDLGPU3_NewFrame();
+    ImGui::NewFrame();
+    ImGui::SetNextWindowPos(ImVec2(x + aw / 2, y + ah / 2), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowBgAlpha(0.8f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14 * scale, 10 * scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6 * scale);
+    ImGui::Begin("notice", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_AlwaysAutoResize |
+                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+    ImGui::SetWindowFontScale(scale);
+    ImGui::TextUnformatted(text);
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+    ImGui::Render();
+    ImDrawData *dd = ImGui::GetDrawData();
+    ImGui_ImplSDLGPU3_PrepareDrawData(dd, cb);
+    SDL_GPUColorTargetInfo ct = {};
+    ct.texture = target; ct.load_op = SDL_GPU_LOADOP_LOAD; ct.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(cb, &ct, 1, nullptr);
+    ImGui_ImplSDLGPU3_RenderDrawData(dd, cb, rp);
+    SDL_EndGPURenderPass(rp);
+    ImGui::SetCurrentContext(was);
+}
