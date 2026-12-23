@@ -19,6 +19,7 @@
 #include "display.h"
 #include "fnhist.h"
 #include "coop.h"
+#include "net.h"
 
 uint8_t *G;
 
@@ -158,6 +159,7 @@ static int load_game_image(int argc, char **argv) {
         rt_trace_fn = !strcmp(m, "hist") ? 3 : !strcmp(m, "ring") ? 2 : 1;
         if (rt_trace_fn == 3) fnhist_start();
     }
+    if (net_enabled()) net_start();                           /* online co-op: join the room and wait for the other player (net.c) */
     if (coop_enabled()) {                                     /* two-player co-op: its hooks run at guest function entries (coop.c) */
         if (rt_trace_fn) fprintf(stderr, "stw: co-op is on, STW_FNTRACE is ignored\n");
         rt_trace_fn = RT_TRACE_HOOKS;

@@ -1,11 +1,34 @@
-# Online co-op (experimental, not playable yet)
+# Online co-op (experimental: the games drift apart)
 
-Online co-op will let two players on different machines play the [two-player co-op](COOP.md) together. It uses **lockstep of
+Online co-op lets two players on different machines play the [two-player co-op](COOP.md) together. It uses **lockstep of
 inputs**: each machine runs the whole game, and the only thing that crosses the network is each player's controller state for each
 frame. Both machines apply the same inputs at the same frames, so, if the game is deterministic, they compute the same game.
 
-What exists today is only the **relay server** in [`server/`](../server). Nothing in the runtime talks to it yet: the C client is not
-written, and the game's determinism has not been confirmed. Until both exist, online co-op cannot be played.
+The parts: the **relay server** in [`server/`](../server) and the **runtime client** in `runtime/net.c`.
+
+## Playing
+
+1. Run the relay somewhere both players can reach (UDP port 27015 open): `cd server && go run . -listen :27015`.
+2. In the launcher, Game and display tab, turn on "Play online with a friend through a relay" and type the relay's `host:port` and
+   a room name; the other player types the same. Or set `STW_ONLINE=host:port STW_ROOM=name` (co-op is turned on by itself).
+3. Start the game on both machines. Each waits for the other (the console says so), and both start together. The first to join is
+   player 1 and drives the menus; each machine's controller (port 1, or keyboard and mouse) drives its own player.
+
+## Status
+
+Tested on one PC with two game instances and the relay on 127.0.0.1 (scripted pads): both instances go through the menus together,
+load level 1 and show both Spartans moving the same way, at 58 fps, with almost no waiting for inputs (about 25 ms in 600 frames).
+
+**The games do not stay identical yet.** The state hash (both players' positions and health) differs from about frame 2260, when
+the level is loaded, and the difference grows. The likely reason: the game's simulation follows the real clock (the time it reads
+from the kernel's timers and performance counter), so two machines that render at slightly different moments step it by slightly
+different amounts, and loading threads finish at different frames. Next steps: give the guest a clock that advances by exactly one
+frame per lockstep frame while online, hold the frame count still during loads, then widen the hash (enemies, random seed) to find
+what else differs.
+
+How the client works: the frame boundary is the game's present (Swap), which runs in menus and during play. At each one the client
+samples this machine's controller, sends it for frame N + 3, and waits until it holds both players' inputs for frame N; the game's
+reads of ports 0 and 1 then return those. A thread receives packets and repeats the unacknowledged window every 30 ms.
 
 ## Running the relay
 

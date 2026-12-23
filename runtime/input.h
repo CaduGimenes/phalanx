@@ -29,6 +29,11 @@ typedef struct {
     int widescreen;                                /* 0 = 4:3 (the console's picture), 1 = 16:9 anamorphic */
     int coop;                                      /* two players, split screen (experimental; coop.c) */
     int check_updates;                             /* the launcher looks for a newer release at startup (update.c) */
+    int online;                                    /* online co-op through a relay (experimental; net.c) */
+    char online_server[128];                       /*   the relay's host:port */
+    char online_room[33];                          /*   the room name both players type */
+    char cheats[256];                              /* the cheats that are on: their keys, comma-separated (cheats.c) */
+    char lang[16];                                 /* the game's text: "" = as on the disc, else a translation in <data dir>/lang/<lang>.txt */
     char game_root[1024];                          /* folder with the extracted disc ("" = <data dir>/game) */
     char iso[1024];                                /* the disc image it was extracted from (informational) */
     /* quality extras (launcher "Quality" tab) */
