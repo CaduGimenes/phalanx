@@ -6,7 +6,8 @@
 
 | File | What it is |
 | --- | --- |
-| `Phalanx-<version>-linux-x86_64.tar.gz` | The game runtime for Linux (x86_64). Unpack it anywhere and run `./phalanx`. |
+| `Phalanx-<version>-linux-x86_64.AppImage` | The game for Linux (x86_64), one file: make it executable and run it, or install it from RecompLauncher. |
+| `Phalanx-<version>-linux-x86_64.tar.gz` | The same for Linux as a plain folder. Unpack it anywhere and run `./phalanx`. |
 | `Phalanx-<version>-windows-x86_64.zip` | **Experimental** (the Windows port is not finished and has not been tested on real hardware yet). Unpack it anywhere and run `phalanx.exe`. |
 | `SHA256SUMS` | Checksums of every file above. |
 

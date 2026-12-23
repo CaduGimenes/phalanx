@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "929fa4f7005fb9099a9195625ebe14c35fbdb291",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "phalanx",
+      "version-file": "VERSION",
+      "changelog-path": "CHANGELOG.md",
+      "include-component-in-tag": false,
+      "include-v-in-tag": true,
+      "draft": true,
+      "force-tag-creation": true,
+      "changelog-sections": [
+        { "type": "feat", "section": "Features" },
+        { "type": "fix", "section": "Fixes" },
+        { "type": "perf", "section": "Performance" },
+        { "type": "docs", "section": "Documentation", "hidden": true },
+        { "type": "ci", "section": "Build and release", "hidden": true },
+        { "type": "build", "section": "Build and release", "hidden": true },
+        { "type": "chore", "section": "Other", "hidden": true }
+      ]
+    }
+  }
+}

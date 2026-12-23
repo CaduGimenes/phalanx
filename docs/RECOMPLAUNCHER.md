@@ -1,6 +1,7 @@
 # RecompLauncher
 
-`recomplauncher.json` (at the top of the repository, and next to the program in the Linux and Windows packages) tells
+`recomplauncher.json` (at the top of the repository, next to the program in the `.tar.gz` and `.zip` packages, and at the root of the
+AppImage, where RecompLauncher reads it first) tells
 [RecompLauncher](https://recomplauncher.com) how to install and start Phalanx. It is checked against the launcher's schema
 (`https://recomplauncher.com/schema/recomplauncher.json`).
 
@@ -12,6 +13,8 @@
   `runtime/data/supported_xbe.sha256`), translates the game's code and compiles it for this computer. Progress goes to stdout as
   `progress <fraction> <step>` lines and the log to stderr. A disc that is not supported prints `wrong-input game <reason>`, which makes the
   launcher ask for the disc again. When the game is already prepared it prints `progress 1 Already built` and exits at once.
+* **Programs.** `phalanx.exe` on Windows; on Linux the AppImage (RecompLauncher unpacks it and starts its `AppRun`), else `phalanx`
+  from the `.tar.gz`.
 * **Start.** `phalanx` with `STW_HOME={data}` (settings, saves, the prepared code and `stw.log` stay in RecompLauncher's data folder
   for the game) and `STW_GAME={install}/game`.
 * **Saves.** `{data}/save` and `{data}/stw_settings.txt` are backed up.

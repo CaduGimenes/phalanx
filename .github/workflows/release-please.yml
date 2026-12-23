@@ -1,0 +1,55 @@
+name: Release Please
+# Keeps a release pull request open on main: it bumps VERSION and writes CHANGELOG.md from the Conventional Commits merged since the
+# last release (feat: a new minor version, fix: a patch, feat!: or BREAKING CHANGE: a major). Merging it creates the tag and a draft
+# release with that changelog; release.yml then builds the packages, attaches them and publishes the release. See docs/RELEASING.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release pull request and tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # the release branch, the tag and the draft release
+      pull-requests: write   # the release pull request
+      actions: write         # start CI on the release pull request
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      # A pull request opened or updated with the workflow's own token starts no workflows, so the checks main requires would never
+      # run on it. A workflow_dispatch run on its branch reports them on the same commit.
+      - name: Run CI on the release pull request
+        if: steps.rp.outputs.pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ steps.rp.outputs.pr }}
+        run: gh workflow run ci.yml --ref "$(jq -r .headBranchName <<< "$PR")"
+
+  release:
+    name: Build and publish the release
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
