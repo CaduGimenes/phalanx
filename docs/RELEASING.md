@@ -1,7 +1,8 @@
 # Releasing
 
-Releases are built and published by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed. Nobody uploads
-files by hand.
+Releases are automated with [release-please](https://github.com/googleapis/release-please): it keeps a release pull request open,
+and merging it publishes the release, packages included (`.github/workflows/release-please.yml`, `.github/workflows/release.yml`).
+Nobody uploads files or writes the changelog by hand.
 
 ## What is never shipped
 
@@ -14,6 +15,7 @@ What a release contains:
 
 | Asset | Contents |
 | --- | --- |
+| `Phalanx-<version>-linux-x86_64.AppImage` | The same files as the Linux `.tar.gz`, plus `AppRun` (starts `phalanx` next to it), `phalanx.desktop` and the icon, with `recomplauncher.json` at its root. RecompLauncher unpacks it and runs `AppRun` from a plain folder; `scripts/check_appimage.sh` checks it that way. Made by `scripts/package_appimage.sh` with appimagetool and the type 2 runtime, pinned by SHA-256 (`scripts/fetch_appimagetool.sh`). |
 | `Phalanx-<version>-linux-x86_64.tar.gz` | `phalanx` (the runtime alone, `make build/stw-app`), `lib/libSDL3.so.0` (SDL 3, built from a pinned release; the program finds it through its `$ORIGIN/lib` run path), the translator (`tools/`), the runtime sources and data its first run compiles against (`runtime/`), the XbSymbolDatabase signatures (ODbL-1.0, with their licence), a capstone wheel, `licenses/` (SDL 3, glslang, SPIRV-Tools, SPIRV-Headers), `LICENSE`, `THIRD_PARTY.md`, `README.md`, `build_id.txt`, `VERSION`. glslang and SPIRV-Tools are linked into `phalanx` statically. Made by `scripts/build_linux_deps.sh` + `scripts/package_linux.sh`. |
 | `Phalanx-<version>-windows-x86_64.zip` | **Experimental.** `phalanx.exe` (the runtime alone), the MSYS2 CLANG64 DLLs it loads (SDL 3, glslang, SPIRV-Tools, libc++, ...) with their licences in `licenses/`, `stw.lib` (the import library of `phalanx.exe` that the game DLL built on first run links against), `tools/`, `runtime/`, the signatures, a capstone wheel (`win_amd64`), `LICENSE`, `THIRD_PARTY.md`, `README.md`, `build_id.txt`, `VERSION`. Made by `scripts/package_windows.sh`. |
 | `SHA256SUMS` | SHA-256 of every asset, by file name |
@@ -23,9 +25,10 @@ What a release contains:
 The launcher's self-updater (`runtime/update.c`) finds and unpacks the assets by name, so these rules are fixed:
 
 * Every package is named `Phalanx-<version>-<os>-<arch>.<ext>`: `Phalanx-<version>-linux-x86_64.tar.gz`,
-  `Phalanx-<version>-windows-x86_64.zip`. `<version>` is the full
+  `Phalanx-<version>-linux-x86_64.AppImage`, `Phalanx-<version>-windows-x86_64.zip` (RecompLauncher picks the file for each system
+  by these words too). The updater uses the `.tar.gz` and the `.zip`; `<version>` is the full
   version including any pre-release suffix (`2.0.0-alpha.1`).
-* Each archive holds exactly one top-level folder with the archive's name minus the extension
+* Each archive (`.tar.gz`, `.zip`) holds exactly one top-level folder with the archive's name minus the extension
   (`Phalanx-2.0.0-alpha.1-windows-x86_64/`), and the program at its root (`phalanx`, `phalanx.exe`).
 * Each package has a `VERSION` file at its root holding that full version.
 * `SHA256SUMS` lists every asset by that exact file name.
@@ -43,38 +46,49 @@ is tested by CI but not released until the game can use it ([ONLINE.md](ONLINE.m
 
 ## Versions and tags
 
-* [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`. The tag is the version with a `v`: `v1.1.0`.
-* A tag with a suffix is a **pre-release**: `v1.1.0-alpha.1`, `v1.1.0-beta.2`, `v1.1.0-rc.1`. It is marked as a pre-release and never
-  becomes "Latest".
-* The `VERSION` file holds the version being released without the suffix (`1.1.0` for both `v1.1.0-rc.1` and `v1.1.0`). The release
-  fails if the tag and `VERSION` disagree, or if the tagged commit is not on `main`.
-* Tags `v1.0.0` to `v1.0.2` come from the upstream macOS project. Phalanx starts at `2.0.0`; the first release is `v2.0.0-alpha.1`.
+* [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`. The tag is the version with a `v`: `v2.1.0`. release-please picks
+  the next version from the commits since the last release (see below) and writes it to `VERSION` and `CHANGELOG.md`.
+* RecompLauncher installs only full releases. A tag with a suffix (`v2.1.0-rc.1`) is a **pre-release**: marked as such, never
+  "Latest", and offered in RecompLauncher only as a beta its maintainers open on request.
+* Tags `v1.0.0` to `v1.0.2` come from the upstream macOS project. Phalanx starts at `2.0.0`.
+
+## Commit messages
+
+Commits on `main` follow [Conventional Commits](https://www.conventionalcommits.org), because release-please reads them:
+
+| Prefix | Meaning | Next version | In the changelog |
+| --- | --- | --- | --- |
+| `feat:` | something players or developers can use | minor (`2.1.0`) | Features |
+| `fix:` | a bug fix | patch (`2.0.1`) | Fixes |
+| `perf:` | faster, same behaviour | patch | Performance |
+| `docs:`, `ci:`, `build:`, `chore:`, `refactor:`, `test:` | no change for players | none on their own | hidden |
+| `feat!:` or a `BREAKING CHANGE:` footer | breaks saves, settings or how the game is set up | major (`3.0.0`) | Breaking changes |
+
+A `Release-As: 2.3.0` footer in a commit forces that version for the next release. The first release, `v2.0.0`, was set that way.
 
 ## Cutting a release
 
-1. Make sure CI is green on `main`.
-2. Bump `VERSION` if needed (e.g. `2.1.0`), commit and push it to `main`.
-3. Optional dry run: *Actions > Release > Run workflow* on `main`. It builds, checks and checksums everything and attaches the
-   packages to the run as artifacts, but publishes nothing.
-4. Tag the commit and push the tag (an annotated tag; signed with `-s` if you have a signing key):
-
-   ```sh
-   git tag -a v2.0.0-alpha.1 -m "Phalanx 2.0.0-alpha.1"
-   git push origin v2.0.0-alpha.1
-   ```
-
-5. The *Release* workflow then:
+1. Merge pull requests into `main` as usual. After each merge, *Release Please* updates its release pull request
+   ("chore(main): release 2.1.0"): the new `VERSION` and the `CHANGELOG.md` entry. Its CI is started by the same workflow (a pull
+   request made by a workflow starts no workflows by itself).
+2. When you want a release, merge the release pull request. That is the only manual step.
+3. *Release Please* then creates the tag and a draft release with the changelog, and calls the *Release* workflow, which:
    1. checks the tag format, that it matches `VERSION` and that the commit is on `main`;
    2. checks that git tracks nothing derived from the game;
    3. builds the Linux runtime on Ubuntu 24.04 with SDL 3 and glslang built from pinned sources (`scripts/build_linux_deps.sh`), runs
-      the shader check, packages it with SDL 3 inside, and checks that the package loads on Ubuntu, Debian, Fedora and Arch
-      (`scripts/check_linux_package.sh`); in parallel it builds and packages the Windows runtime in MSYS2 CLANG64 (`scripts/package_windows.sh`);
-   4. checks the asset names and layout, checks every archive for game data again, writes `SHA256SUMS`;
+      the shader check, packages it with SDL 3 inside as a `.tar.gz` and an AppImage, checks that the package loads on Ubuntu, Debian,
+      Fedora and Arch (`scripts/check_linux_package.sh`) and that the AppImage runs unpacked (`scripts/check_appimage.sh`); in parallel
+      it builds and packages the Windows runtime in MSYS2 CLANG64 (`scripts/package_windows.sh`);
+   4. checks the asset names and layout, checks every package for game data again, writes `SHA256SUMS`;
    5. creates a [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations)
       for every asset (signed through Sigstore with the workflow's identity);
-   6. creates the GitHub Release, **as a draft**, with `.github/release-notes-header.md` followed by notes GitHub generates from the commits and pull
-      requests since the previous tag (grouped by label, `.github/release.yml`; label a PR `skip-changelog` to leave it out).
-6. Review the draft on the Releases page, edit the notes if needed and press *Publish release*. Nobody sees it before that.
+   6. attaches the packages to the draft, puts `.github/release-notes-header.md` above the changelog and **publishes** it. Players
+      never see a release without its packages.
+4. RecompLauncher picks the release up on its next check (the `recomplauncher.json` inside the packages).
+
+A dry run: *Actions > Release > Run workflow* on `main` builds, checks and checksums everything and attaches the packages to the run
+as artifacts, but publishes nothing. Pushing a version tag by hand still works: the *Release* workflow then creates and publishes the
+release itself, with notes GitHub generates.
 
 If a release is broken, publish a new patch version rather than moving a tag: people may already have downloaded the old one, and
 moving tags breaks the checksums and attestations they verified.
@@ -83,8 +97,9 @@ moving tags breaks the checksums and attestations they verified.
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
-gh attestation verify Phalanx-2.0.0-alpha.1-linux-x86_64.tar.gz --repo CaduGimenes/phalanx
-gh attestation verify Phalanx-2.0.0-alpha.1-windows-x86_64.zip --repo CaduGimenes/phalanx
+gh attestation verify Phalanx-2.0.0-linux-x86_64.AppImage --repo CaduGimenes/phalanx
+gh attestation verify Phalanx-2.0.0-linux-x86_64.tar.gz --repo CaduGimenes/phalanx
+gh attestation verify Phalanx-2.0.0-windows-x86_64.zip --repo CaduGimenes/phalanx
 ```
 
 The attestation proves the file was built by this repository's release workflow from the tagged commit, not uploaded by hand.
@@ -96,7 +111,7 @@ The attestation proves the file was built by this repository's release workflow 
 | Job | What it checks |
 | --- | --- |
 | No game data, scripts and tools | `scripts/check_no_game_data.sh --tracked`; the Python tools compile; the shell scripts parse |
-| Linux (x86_64, portable package) | on Ubuntu 24.04: `scripts/build_linux_deps.sh` (SDL 3 and glslang from pinned sources, cached by version), `make build/stw-app`, `make check-shaders`, `scripts/package_linux.sh`, `scripts/check_linux_package.sh` on the runner and in Debian, Fedora and Arch containers; the package is kept 7 days as a run artifact |
+| Linux (x86_64, portable package) | on Ubuntu 24.04: `scripts/build_linux_deps.sh` (SDL 3 and glslang from pinned sources, cached by version), `make build/stw-app`, `make check-shaders`, `scripts/package_linux.sh` and `scripts/package_appimage.sh`, `scripts/check_linux_package.sh` on the runner and in Debian, Fedora and Arch containers, `scripts/check_appimage.sh`; the packages are kept 7 days as a run artifact |
 | Windows (x86_64, experimental) | MSYS2 CLANG64: `make build/stw-app`, `make check-shaders`, `scripts/package_windows.sh`; the zip is kept 7 days; allowed to fail until the Windows port works |
 | Relay server (Go) | `gofmt`, `go vet`, `go test -race` in `server/` |
 

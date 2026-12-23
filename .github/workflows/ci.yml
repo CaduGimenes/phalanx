@@ -69,8 +69,9 @@ jobs:
         run: make check-shaders
       - name: Package (as a release would)
         run: |
-          VERSION="0.0.0-ci.${GITHUB_SHA::8}" BUNDLE_LIBS=libSDL3.so.0 \
-            LICENSES_DIR="$(scripts/build_linux_deps.sh prefix)/share/licenses" scripts/package_linux.sh
+          export VERSION="0.0.0-ci.${GITHUB_SHA::8}"
+          BUNDLE_LIBS=libSDL3.so.0 LICENSES_DIR="$(scripts/build_linux_deps.sh prefix)/share/licenses" scripts/package_linux.sh
+          scripts/package_appimage.sh
       - name: The package loads here and on other distributions
         run: |
           set -euo pipefail
@@ -79,10 +80,14 @@ jobs:
           for image in debian:trixie fedora:latest archlinux:latest; do
             docker run --rm -v "$PWD/scripts:/s:ro" -v "$PWD/build/dist:/d:ro" "$image" /s/check_linux_package.sh "/d/$(basename "$pkg")"
           done
+      - name: The AppImage runs unpacked, as RecompLauncher runs it
+        run: scripts/check_appimage.sh build/dist/*.AppImage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phalanx-linux-x86_64-ci
-          path: build/dist/*.tar.gz
+          path: |
+            build/dist/*.tar.gz
+            build/dist/*.AppImage
           if-no-files-found: error
           retention-days: 7
 

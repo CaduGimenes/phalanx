@@ -15,12 +15,12 @@
   ],
   "prepare": {
     "label": "Translating the game for this computer (once, a few minutes)",
-    "program": ["phalanx.exe", "phalanx"],
+    "program": ["phalanx.exe", "Phalanx-x86_64.AppImage", "phalanx"],
     "args": ["--prepare"],
     "env": { "STW_HOME": "{data}", "STW_GAME": "{install}/game" }
   },
   "start": {
-    "program": ["phalanx.exe", "phalanx"],
+    "program": ["phalanx.exe", "Phalanx-x86_64.AppImage", "phalanx"],
     "env": { "STW_HOME": "{data}", "STW_GAME": "{install}/game" }
   },
   "saves": ["{data}/save", "{data}/stw_settings.txt"],

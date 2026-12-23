@@ -282,8 +282,9 @@ void stw_update_check(void) {
     static int started;
     if (started++) return;
     char cur[64];
-    /* only a released package: it has VERSION and build_id.txt next to the program (a checkout has VERSION but no build_id.txt) */
-    if (!strcmp(stw_build_id(), "dev") || read_version(cur, sizeof cur) || getenv("STW_NOUPDATE") || getenv("RECOMPLAUNCHER") || !stw_settings_get().check_updates) {
+    /* only a released package: it has VERSION and build_id.txt next to the program (a checkout has VERSION but no build_id.txt); not
+     * under RecompLauncher (it installs every release) nor from a mounted AppImage (read-only) */
+    if (!strcmp(stw_build_id(), "dev") || read_version(cur, sizeof cur) || getenv("STW_NOUPDATE") || getenv("RECOMPLAUNCHER") || getenv("APPIMAGE") || !stw_settings_get().check_updates) {
         set_state(STW_UPD_OFF, NULL, NULL); return;
     }
     pthread_mutex_lock(&lock);
