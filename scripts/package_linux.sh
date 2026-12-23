@@ -63,6 +63,7 @@ cp -R tools "$STAGE/tools"
 cp -R runtime "$STAGE/runtime"
 find "$STAGE" \( -name __pycache__ -o -name '*.pyc' -o -name harness.c -o -name .DS_Store \) -prune -exec rm -rf {} +
 cp LICENSE THIRD_PARTY.md README.md "$STAGE/"
+cp recomplauncher.json "$STAGE/"                    # RecompLauncher reads it next to the program
 if [ -n "${LICENSES_DIR:-}" ]; then cp -R "$LICENSES_DIR" "$STAGE/licenses"; fi
 # the cache key of what the first run builds: changes whenever the runtime or the translator changes
 BUILD_ID=$( (cd "$STAGE" && find tools runtime -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12) )

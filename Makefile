@@ -68,11 +68,11 @@ $(OBJ)/%.o: %.cpp $(IMGUI)/imgui.cpp runtime/launcher.h runtime/input.h runtime/
 
 # The game version this build supports (a hash of default.xbe: the discs the launcher accepts, and what the app prepares for).
 # STW_XBE_SHA256_GAME is game/default.xbe, the executable the developer build's translated code was made from; STW_XBE_SHA256_KNOWN is
-# the first version in runtime/data/supported_xbe.sha256, for a build without the game (the app).
+# every version in runtime/data/supported_xbe.sha256 (space-separated), for a build without the game (the app).
 SHA256SUM := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo 'shasum -a 256')
 $(BUILD)/xbe_id.h: runtime/data/supported_xbe.sha256 $(wildcard game/default.xbe)
 	@mkdir -p $(BUILD)
-	@known=$$(grep -v '^#' runtime/data/supported_xbe.sha256 | awk 'NF { print $$1; exit }'); \
+	@known=$$(grep -v '^#' runtime/data/supported_xbe.sha256 | awk 'NF { printf "%s%s", sep, $$1; sep = " " }'); \
 	game=$$( [ -f game/default.xbe ] && $(SHA256SUM) game/default.xbe | cut -c1-64 ); \
 	printf '#define STW_XBE_SHA256_KNOWN "%s"\n#define STW_XBE_SHA256_GAME "%s"\n' "$$known" "$$game" > $@
 

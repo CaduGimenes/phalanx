@@ -88,9 +88,9 @@ the rename (`Spartan Total Warrior Recomp`, same parent folder) is moved to the 
 
 ## Troubleshooting
 
-* *"not the version this build was made from"*: `make` is tied to the `default.xbe` it was prepared from (the one in `game/`), and
-  `make app` to the first version in `runtime/data/supported_xbe.sha256` (PAL). Use that disc, or run `scripts/prepare.sh` again with your disc
-  into a clean checkout. Known versions: PAL (tested) and USA (same code layout, being tested); `prepare.sh` warns about any other.
+* *"not a version this build supports"*: `make` is tied to the `default.xbe` it was prepared from (the one in `game/`), and
+  `make app` accepts every version in `runtime/data/supported_xbe.sha256`: PAL (tested) and USA (same code layout, being tested). Use
+  one of those discs, or run `scripts/prepare.sh` again with your disc into a clean checkout; `prepare.sh` warns about any other.
 * *`clang` or `python3` missing*: install them; the launcher says how for your system.
 * *Wrong GPU or a driver problem*: `STW_GPUDRIVER=vulkan|direct3d12` picks the SDL_GPU backend, `STW_GPUDEBUG=1` turns on its validation.
 * *Black window*: run with `STW_FPS=1 ./build/stw` and check the log; `docs/DEBUGGING.md` lists the switches.

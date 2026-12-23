@@ -20,6 +20,7 @@
 #include "fnhist.h"
 #include "coop.h"
 #include "net.h"
+#include "prepare.h"
 
 uint8_t *G;
 
@@ -182,10 +183,30 @@ static void start_windowed(void) {                            /* called by the w
     start_guest_thread();
 }
 
+/* --prepare: the first-run preparation without a window, for a launcher that runs it as its own step (RecompLauncher: see
+ * recomplauncher.json, docs/RECOMPLAUNCHER.md). Progress goes to stdout as "progress <fraction> <step>" lines, the log to stderr; a disc
+ * that is not a supported one is reported as "wrong-input game <reason>". Exits 0 when the game is ready (at once if it already was). */
+static void prep_log(const char *line, void *ctx) { (void)ctx; fprintf(stderr, "%s\n", line); }
+static void prep_step(int index, int total, const char *title, void *ctx) {
+    (void)ctx;
+    printf("progress %.2f %s\n", total > 0 ? (double)index / total : 0.0, title);
+    fflush(stdout);
+}
+static int prepare_only(void) {
+    char why[400];
+    const char *root = stw_game_root();
+    if (!stw_game_valid(root, why, sizeof why)) { printf("wrong-input game %s\n", why); return 1; }
+    if (stw_lifted_ready()) { printf("progress 1 Already built\n"); return 0; }
+    volatile int cancel = 0;
+    if (stw_prepare_game(root, prep_log, prep_step, &cancel, NULL, why, sizeof why)) { printf("Preparing the game failed: %s\n", why); return 1; }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     guestmem_install_fault_handlers();
     g_argc = argc; g_argv = argv;
     stw_update_init(argv);
+    if (argc > 1 && !strcmp(argv[1], "--prepare")) return prepare_only();
     if (strcmp(stw_resources_dir(), ".") && !getenv("STW_NOLOG") && !isatty(2)) {   /* not started from a terminal: keep the log where a bug report can find it */
         char lp[1200];
         stw_path(lp, sizeof lp, "stw.log");

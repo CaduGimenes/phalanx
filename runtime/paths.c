@@ -18,12 +18,12 @@
 #ifndef STW_XBE_SHA256_GAME
 #define STW_XBE_SHA256_GAME ""
 #endif
-/* The default.xbe this build accepts. The developer build has translated code in it, so only the executable that code was made from
- * (game/default.xbe at build time) fits; the app accepts the first known version. */
+/* The default.xbe versions this build accepts. The developer build has translated code in it, so only the executable that code was made
+ * from (game/default.xbe at build time) fits; the app accepts every known version (it translates the user's own disc). */
 #ifdef STW_STATIC
-#define STW_XBE_SHA256 (STW_XBE_SHA256_GAME[0] ? STW_XBE_SHA256_GAME : STW_XBE_SHA256_KNOWN)
+#define STW_XBE_ACCEPTED (STW_XBE_SHA256_GAME[0] ? STW_XBE_SHA256_GAME : STW_XBE_SHA256_KNOWN)
 #else
-#define STW_XBE_SHA256 STW_XBE_SHA256_KNOWN
+#define STW_XBE_ACCEPTED STW_XBE_SHA256_KNOWN
 #endif
 
 /* The data folder was called "Spartan Total Warrior Recomp" before the project became Phalanx. On the first start after the rename an existing
@@ -100,13 +100,24 @@ const char *stw_game_root(void) {
     return game_root;
 }
 
-int stw_bytes_match_build(const unsigned char *xbe, unsigned len) {
-    if (!STW_XBE_SHA256[0]) return 1;                 /* a build without an id (syntax checks): accept */
+static int accepted(const char *hex) {                 /* hex is one of the space-separated hashes in STW_XBE_ACCEPTED */
+    for (const char *a = STW_XBE_ACCEPTED; *a; a += strspn(a, " ")) {
+        size_t n = strcspn(a, " ");
+        if (n == 64 && !strncmp(a, hex, 64)) return 1;
+        a += n;
+    }
+    return 0;
+}
+static void xbe_hex(const unsigned char *xbe, unsigned len, char hex[65]) {
     unsigned char h[32];
     stw_sha256(xbe, len, h);
-    char hex[65];
     for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", h[i]);
-    return !strcmp(hex, STW_XBE_SHA256);
+}
+int stw_bytes_match_build(const unsigned char *xbe, unsigned len) {
+    if (!STW_XBE_ACCEPTED[0]) return 1;               /* a build without an id (syntax checks): accept */
+    char hex[65];
+    xbe_hex(xbe, len, hex);
+    return accepted(hex);
 }
 int stw_game_valid(const char *root, char *err, size_t errlen) {
     char p[1200];
@@ -121,11 +132,26 @@ int stw_game_valid(const char *root, char *err, size_t errlen) {
     fclose(f);
     int ok = got == (size_t)n && stw_bytes_match_build(b, (unsigned)n);
     free(b);
-    if (!ok) snprintf(err, errlen, "that default.xbe is not the version this build was made from (rebuild with scripts/prepare.sh <your disc>)");
+    if (!ok) snprintf(err, errlen, "that default.xbe is not a version this build supports (see runtime/data/supported_xbe.sha256)");
     return ok;
 }
 
-const char *stw_supported_xbe_hash(void) { return STW_XBE_SHA256; }
+/* The version of the game in use: the hash of the game folder's default.xbe when it is one this build accepts, else the first accepted
+ * one. It names the prepared code (stw_lifted_path), so each disc version gets its own. */
+const char *stw_supported_xbe_hash(void) {
+    static char hex[65], root[1200];
+    const char *r = stw_game_root();
+    if (hex[0] && !strcmp(root, r)) return hex;
+    snprintf(root, sizeof root, "%s", r);
+    char p[1300];
+    snprintf(p, sizeof p, "%s/default.xbe", r);
+    FILE *f = fopen(p, "rb");
+    unsigned char *b = NULL; long n = 0;
+    if (f) { fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET); b = n > 0 ? malloc(n) : NULL; if (b && fread(b, 1, n, f) != (size_t)n) { free(b); b = NULL; } fclose(f); }
+    if (b) { xbe_hex(b, (unsigned)n, hex); free(b); }
+    if (!b || !accepted(hex)) snprintf(hex, sizeof hex, "%.64s", STW_XBE_ACCEPTED);
+    return hex;
+}
 
 const char *stw_resources_dir(void) {
     static char dir[1100];
@@ -158,6 +184,6 @@ const char *stw_build_id(void) {
 void stw_lifted_path(char *out, size_t n) {
     if (getenv("STW_LIFTED")) { snprintf(out, n, "%s", getenv("STW_LIFTED")); return; }
     char rel[200];
-    snprintf(rel, sizeof rel, "lifted/%.8s-%.12s/lifted" STW_DLL_EXT, STW_XBE_SHA256, stw_build_id());
+    snprintf(rel, sizeof rel, "lifted/%.8s-%.12s/lifted" STW_DLL_EXT, stw_supported_xbe_hash(), stw_build_id());
     stw_path(out, n, rel);
 }
