@@ -9,7 +9,8 @@
  *
  * The addresses are those of the game's default.xbe (the PAL and USA releases share the layout; co-op was tested with the USA one).
  *
- * Split screen alternates frames: even frames show player 1's view, odd ones player 2's, so each half runs at half the frame rate.
+ * Split screen alternates frames: even frames show player 1's view, odd ones player 2's. While both are shown the console's vblank runs
+ * at 120 Hz, so each half gets 60 pictures a second (the game times itself by the clock, so it does not run faster).
  * The GPU tags each finished frame buffer with its view (nv2a_tag_next_frame -> display_tag_buffer) and the presenter sends it to
  * that half of the window. */
 #include "coop.h"
@@ -226,6 +227,7 @@ static void hud_player2(CPU *c) {      /* player 2's HUD state in, its update, p
     memcpy(hud2, G + h, HUD_SIZE); memcpy(G + h, hud1, HUD_SIZE);
 }
 
+void kobj_set_vblank_hz(int hz);
 static void render_split(CPU *c) {     /* the frame is about to be drawn: aspect ratio of a half, and player 2's camera */
     double shape = cam_ok ? display_view_shape() : 0;    /* before player 2's camera exists (menus, loading) the normal picture */
     float a; uint32_t u;
@@ -233,7 +235,9 @@ static void render_split(CPU *c) {     /* the frame is about to be drawn: aspect
     memcpy(&u, &a, 4); ST32(RENDER, u);
     display_set_game_aspect(shape);
     uint32_t p1 = chars(), p2 = player2();
-    if (!ctrl || !inblk || !in_world(p2)) return;
+    int two = ctrl && inblk && in_world(p2);
+    kobj_set_vblank_hz(two ? 120 : 60);  /* the halves alternate frames: twice the frames, 60 a second for each */
+    if (!two) return;
     memcpy(cam1, G + CAMERA, CAMERA_SIZE); memcpy(view1, G + VIEW, VIEW_SIZE);
     if (!cam_ok) {                     /* camera 2 starts as a copy of camera 1 that follows player 2 */
         memcpy(cam2, cam1, CAMERA_SIZE); memcpy(view2, view1, VIEW_SIZE);
@@ -284,6 +288,7 @@ void coop_enter(CPU *c, uint32_t fn) {
         break;
     case FN_SYS_CLEAR:                 /* a level is unloading: the next one makes new controllers and objects */
         ctrl = inblk = 0; cam_ok = hud_ok = 0;
+        kobj_set_vblank_hz(60);
         break;
     case FN_INPUT_DONE:
         if (ctrl) input_player2(c);

@@ -22,7 +22,9 @@ controller the game pauses with its own message asking to reconnect controller p
 
 ## Limits
 
-* The halves alternate frames: each one runs at half the frame rate (30 fps at 60).
+* The halves alternate frames. While both players are in the world the game runs at 120 frames a second, so each half gets 60; this
+  takes more CPU than one player (the game thread used about 80% of a core where one player used about 55%). A machine that cannot
+  draw 120 a second gets fewer for each half.
 * Player 2 starts with player 1's health; it has no profile of its own.
 * No rumble on controller 2.
 * Tested in the first level, with the USA release, and with a scripted second controller (`STW_SCRIPT2`), not a real one.
@@ -49,5 +51,8 @@ named at the top of the file.
   without depth test, `gpu_sdl.c` joins its triangles into pieces and pieces close along x into elements, and gives every vertex the
   middle of its element. The vertex shader runs the game's program on that point too: an element whose middle is in the left third
   of the picture is squeezed about the left edge, in the right third about the right edge, otherwise about the centre.
+* **120 frames a second.** The game times itself by the clock, not by counting frames, so a faster vblank does not make it run
+  faster. While both cameras are in use, co-op asks the interrupt thread for a 120 Hz vblank (`kobj_set_vblank_hz`); menus, loading
+  and a level being unloaded go back to 60 Hz. `STW_VBHZ` still overrides it.
 * **Halves.** At each Swap the game queues the view of the frame it ends; when the GPU reaches that frame's end it tags the frame buffer
   just drawn with the view (`nv2a_tag_next_frame`, `display_tag_buffer`), and the presenter sends the buffer to that half of the window.

@@ -511,6 +511,11 @@ void kobj_poke_interrupt(void) {
     pthread_mutex_unlock(&int_mu);
 }
 
+/* The vblank rate. 60 Hz, as the console; co-op split screen asks for 120 Hz so that each half, drawn every other frame, gets 60
+ * pictures a second (the game times itself by the clock, not by frames). */
+static int vblank_hz = 60;
+void kobj_set_vblank_hz(int hz) { __atomic_store_n(&vblank_hz, hz > 0 ? hz : 60, __ATOMIC_RELAXED); }
+
 static void *interrupt_thread(void *arg) {
     (void)arg;
     struct timespec last;
@@ -527,9 +532,15 @@ static void *interrupt_thread(void *arg) {
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
         long us = (now.tv_sec - last.tv_sec) * 1000000L + (now.tv_nsec - last.tv_nsec) / 1000;
-        static long vb_us; if (!vb_us) vb_us = getenv("STW_VBHZ") ? 1000000L / atoi(getenv("STW_VBHZ")) : 16667;   /* STW_VBHZ=240: benchmark aid, vblank faster than 60 Hz */
+        static long fixed_us = -1;                               /* STW_VBHZ=240: benchmark aid, vblank faster than 60 Hz */
+        if (fixed_us < 0) fixed_us = getenv("STW_VBHZ") && atoi(getenv("STW_VBHZ")) > 0 ? 1000000L / atoi(getenv("STW_VBHZ")) : 0;
+        int hz = __atomic_load_n(&vblank_hz, __ATOMIC_RELAXED);
+        long vb_us = fixed_us ? fixed_us : 1000000L / hz;
         int vblank = us >= vb_us;
-        if (vblank) last = now;
+        if (vblank) {                                            /* on a fixed grid, so the late wake-ups of a 1 ms sleep do not add up */
+            if (us >= 2 * vb_us) last = now;                     /* far behind (a stall): start the grid again */
+            else { last.tv_nsec += vb_us * 1000L; if (last.tv_nsec >= 1000000000L) { last.tv_sec++; last.tv_nsec -= 1000000000L; } }
+        }
         /* Cheap unlocked peek: only take the guest lock when something can actually fire. */
         int pending = LD32(NV2A_BASE + 0x100) != 0 && (LD32(NV2A_BASE + 0x140) & 1);
         if (!vblank && !pending) continue;
