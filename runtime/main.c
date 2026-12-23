@@ -184,7 +184,7 @@ int main(int argc, char **argv) {
     guestmem_install_fault_handlers();
     g_argc = argc; g_argv = argv;
     stw_update_init(argv);
-    if (strcmp(stw_resources_dir(), ".") && !getenv("STW_NOLOG") && !isatty(2)) {   /* started from Finder: keep the log where a bug report can find it */
+    if (strcmp(stw_resources_dir(), ".") && !getenv("STW_NOLOG") && !isatty(2)) {   /* not started from a terminal: keep the log where a bug report can find it */
         char lp[1200];
         stw_path(lp, sizeof lp, "stw.log");
         if (!freopen(lp, "w", stderr)) perror("log");
@@ -195,6 +195,6 @@ int main(int argc, char **argv) {
         guest_main(NULL);
         pthread_exit(NULL);
     }
-    display_main_loop(start_windowed);                        /* Cocoa needs the main thread; never returns */
+    display_main_loop(start_windowed);                        /* the window lives on the main thread; never returns */
     return 0;
 }

@@ -2,11 +2,7 @@
 # Creates the Python environment the build tools need (.venv) and checks the toolchain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [ "$(uname -s)" = "Darwin" ]; then
-  hint="run 'xcode-select --install' first"
-else
-  hint="install it with your package manager"
-fi
+hint="install it with your package manager"
 command -v clang >/dev/null || { echo "clang not found: $hint."; exit 1; }
 command -v python3 >/dev/null || { echo "python3 not found: $hint."; exit 1; }
 if [ ! -x .venv/bin/python ]; then python3 -m venv .venv; fi

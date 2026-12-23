@@ -68,7 +68,7 @@ const char *stw_data_dir(void) {
     if (getenv("STW_HOME")) snprintf(dir, sizeof dir, "%s", getenv("STW_HOME"));
     else if (!access("game/default.xbe", R_OK) || !access("stw_settings.txt", R_OK) || !access("save", R_OK)) snprintf(dir, sizeof dir, ".");
     else {
-        char *pref = SDL_GetPrefPath("", "Phalanx");   /* macOS ~/Library/Application Support, Linux $XDG_DATA_HOME, Windows %APPDATA% */
+        char *pref = SDL_GetPrefPath("", "Phalanx");   /* Linux $XDG_DATA_HOME, Windows %APPDATA% */
         snprintf(dir, sizeof dir, "%s", pref ? pref : ".");
         SDL_free(pref);
         size_t n = strlen(dir);
@@ -131,7 +131,7 @@ const char *stw_resources_dir(void) {
     static char dir[1100];
     if (dir[0]) return dir;
     if (getenv("STW_RESOURCES")) { snprintf(dir, sizeof dir, "%s", getenv("STW_RESOURCES")); return dir; }
-    /* SDL's base path: <bundle>/Contents/Resources in a macOS app, the program's folder elsewhere. A release keeps tools/ there;
+    /* SDL's base path: the program's folder. A release keeps tools/ there;
      * a checkout runs build/stw from the project folder, whose tools/ is in ".". */
     const char *base = SDL_GetBasePath();
     char probe[1200];

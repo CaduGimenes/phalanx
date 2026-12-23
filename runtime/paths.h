@@ -10,8 +10,8 @@ void stw_set_game_root(const char *dir);
 /* Checks that <root>/default.xbe is the exact executable this build was made from. Returns 1 if so; otherwise 0 and a reason in err. */
 int stw_game_valid(const char *root, char *err, size_t errlen);
 int stw_bytes_match_build(const unsigned char *xbe, unsigned len);   /* same check on bytes already in memory (a disc image's default.xbe) */
-/* The app keeps its helper files (tools, runtime headers, wheel) in <bundle>/Contents/Resources; a checkout keeps them next to the program in ".". */
-const char *stw_resources_dir(void);                  /* STW_RESOURCES, else the program folder (Contents/Resources in an app bundle) when it holds tools/, else "." */
+/* A release keeps its helper files (tools, runtime headers, wheel) next to the program; a checkout keeps them in ".". */
+const char *stw_resources_dir(void);                  /* STW_RESOURCES, else the program folder when it holds tools/, else "." */
 const char *stw_build_id(void);                       /* identifies this runtime build (Resources/build_id.txt, "dev" in a checkout); part of the prepared-game cache key */
 void stw_lifted_path(char *out, size_t n);            /* <data dir>/lifted/<game>-<build>/lifted.<dylib|so|dll> (STW_LIFTED overrides) */
 const char *stw_supported_xbe_hash(void);             /* the default.xbe hash this build supports (hex) */

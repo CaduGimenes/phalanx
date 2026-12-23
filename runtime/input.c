@@ -55,11 +55,7 @@ static double acc_dx, acc_scroll;                   /* mouse motion / scroll whe
 static double zoom_level;                           /* leaky integrator: a wheel flick keeps zooming for a few polls */
 
 /* ---- bindings ---- */
-#ifdef __APPLE__
-#define MOD_RAGE MOD_CMD
-#else
 #define MOD_RAGE MOD_CTRL                                   /* the Super / Windows key belongs to the desktop */
-#endif
 static const struct { const char *name; StwBinding def; } actions[STW_NACTIONS] = {
     [ACT_FORWARD] = { "Move forward", { 1, SDL_SCANCODE_W, 0 } },     [ACT_BACK] = { "Move back", { 1, SDL_SCANCODE_S, 0 } },
     [ACT_LEFT] = { "Move left", { 1, SDL_SCANCODE_A, 0 } },           [ACT_RIGHT] = { "Move right", { 1, SDL_SCANCODE_D, 0 } },

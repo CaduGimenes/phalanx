@@ -175,15 +175,9 @@ std::string describe(StwBinding b) {
     if (!b.kind) return "(not set)";
     std::string s;
     if (b.mods & MOD_CTRL) s += "Ctrl + ";
-#ifdef __APPLE__
-    if (b.mods & MOD_OPT) s += "Option + ";
-    if (b.mods & MOD_SHIFT) s += "Shift + ";
-    if (b.mods & MOD_CMD) s += "Cmd + ";
-#else
     if (b.mods & MOD_OPT) s += "Alt + ";
     if (b.mods & MOD_SHIFT) s += "Shift + ";
     if (b.mods & MOD_CMD) s += "Super + ";
-#endif
     if (b.kind == 1) s += stw_key_name(b.code);
     else if (b.code == 0) s += "Left click";
     else if (b.code == 1) s += "Right click";
@@ -327,11 +321,7 @@ void tab_controls(Ui &u) {
             static const char *mb[] = { "Left click", "Right click", "Middle click", "Mouse button 4", "Mouse button 5" };
             for (int i = 0; i < 5; i++) if (ImGui::MenuItem(mb[i])) { b.kind = 2; b.code = i; stw_binding_put(a, b); }
             ImGui::Separator();
-#ifdef __APPLE__
-            static const char *mn[] = { "Require Shift", "Require Cmd", "Require Ctrl", "Require Option" };
-#else
             static const char *mn[] = { "Require Shift", "Require Super", "Require Ctrl", "Require Alt" };
-#endif
             for (int i = 0; i < 4; i++) { bool on = (b.mods >> i) & 1; if (ImGui::MenuItem(mn[i], nullptr, on)) { b.mods ^= 1 << i; stw_binding_put(a, b); } }
             ImGui::Separator();
             if (ImGui::MenuItem("Clear")) stw_binding_put(a, StwBinding{ 0, 0, 0 });

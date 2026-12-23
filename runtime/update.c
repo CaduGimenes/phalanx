@@ -22,9 +22,6 @@
 #if defined(_WIN32)
 #define PLATFORM  "windows-x86_64"
 #define PKG_EXT   ".zip"
-#elif defined(__APPLE__)
-#define PLATFORM  "macos-arm64"
-#define PKG_EXT   ".tar.gz"
 #elif defined(__aarch64__)
 #define PLATFORM  "linux-aarch64"
 #define PKG_EXT   ".tar.gz"

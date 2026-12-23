@@ -1,6 +1,6 @@
 /* The parts of the runtime that depend on the game's executable: the lifted-function dispatcher and the tables generated from default.xbe
  * (kernel imports, library stubs). They are built from the user's own disc, either linked into the program (developer build, make) or
- * compiled into <data dir>/lifted/.../lifted.dylib on first run (the app), and reach the runtime only through this struct. */
+ * compiled into <data dir>/lifted/.../lifted.so (lifted.dll) on first run (the app), and reach the runtime only through this struct. */
 #ifndef STW_GAMETABLES_H
 #define STW_GAMETABLES_H
 #include "rt.h"

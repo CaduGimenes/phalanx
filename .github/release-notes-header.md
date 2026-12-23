@@ -16,7 +16,7 @@ Vulkan driver. SDL 3 comes inside the package and glslang is built in; nothing e
 **Windows requirements:** Windows 10 or 11 (64-bit) with a Direct3D 12 or Vulkan capable GPU.
 
 **For the one-time preparation** (all platforms) the program needs `python3` and the `clang` C compiler on the `PATH`. If one of
-them is missing the launcher says so and tells you what to install; start it again afterwards. macOS builds are not released yet.
+them is missing the launcher says so and tells you what to install; start it again afterwards.
 
 ### Verify your download
 

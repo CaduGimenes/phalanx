@@ -23,7 +23,7 @@ What a release contains:
 The launcher's self-updater (`runtime/update.c`) finds and unpacks the assets by name, so these rules are fixed:
 
 * Every package is named `Phalanx-<version>-<os>-<arch>.<ext>`: `Phalanx-<version>-linux-x86_64.tar.gz`,
-  `Phalanx-<version>-windows-x86_64.zip` and, once macOS ships, `Phalanx-<version>-macos-arm64.tar.gz`. `<version>` is the full
+  `Phalanx-<version>-windows-x86_64.zip`. `<version>` is the full
   version including any pre-release suffix (`2.0.0-alpha.1`).
 * Each archive holds exactly one top-level folder with the archive's name minus the extension
   (`Phalanx-2.0.0-alpha.1-windows-x86_64/`), and the program at its root (`phalanx`, `phalanx.exe`).
@@ -38,7 +38,7 @@ On first run the program asks for the user's own disc and translates and compile
 
 The Windows package is experimental: the Windows port of the runtime is not finished, and CI builds it as a non-blocking job. A
 release, however, requires it (a release never silently lacks an asset): if the Windows build is broken, fix it or hold the release.
-macOS packages are not released yet: CI builds macOS as an experimental, non-blocking job. `scripts/make_app.sh` (the macOS `.app`/`.dmg`) is kept for when the macOS build works. The online relay server (`server/`)
+There is no macOS build. The online relay server (`server/`)
 is tested by CI but not released until the game can use it ([ONLINE.md](ONLINE.md)).
 
 ## Versions and tags
@@ -99,7 +99,6 @@ The attestation proves the file was built by this repository's release workflow 
 | Linux (x86_64, portable package) | on Ubuntu 24.04: `scripts/build_linux_deps.sh` (SDL 3 and glslang from pinned sources, cached by version), `make build/stw-app`, `make check-shaders`, `scripts/package_linux.sh`, `scripts/check_linux_package.sh` on the runner and in Debian, Fedora and Arch containers; the package is kept 7 days as a run artifact |
 | Windows (x86_64, experimental) | MSYS2 CLANG64: `make build/stw-app`, `make check-shaders`, `scripts/package_windows.sh`; the zip is kept 7 days; allowed to fail until the Windows port works |
 | Relay server (Go) | `gofmt`, `go vet`, `go test -race` in `server/` |
-| macOS (arm64, experimental) | `make build/stw-app` with Homebrew SDL3; allowed to fail until the macOS build works |
 
 Third-party actions are pinned to full commit SHAs, and Dependabot (`.github/dependabot.yml`) opens weekly pull requests to update
 them and the relay server's Go dependencies. Dependabot does not see the source pins: SDL 3 and glslang/SPIRV-Tools
@@ -111,7 +110,7 @@ hand. The Windows job takes MSYS2's current packages (not pinned: MSYS2 is a rol
 These are settings in GitHub, not files, so they are not changed by the workflows:
 
 * A tag ruleset for `v*` so only maintainers can create tags, and nobody can update or delete them.
-* Branch protection on `main` requiring the CI jobs (except macOS and Windows) to pass.
+* A ruleset on `main` ("Protect main"): changes only through pull requests, no force-push or deletion, and the CI jobs must pass.
 * *Settings > Actions > General*: workflow permissions "Read repository contents" (the workflows ask for more where they need it).
 * Optionally, [immutable releases](https://docs.github.com/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases),
   so published assets cannot be replaced.

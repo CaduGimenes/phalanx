@@ -1,4 +1,4 @@
-/* SDL_GPU renderer for the NV2A model (Vulkan on Linux and Windows, Metal on macOS).
+/* SDL_GPU renderer for the NV2A model (Vulkan on Linux and Windows).
  *
  * Render targets: every colour surface the game draws to is a GPU texture at the internal resolution ("hi") plus a 1x texture ("view")
  * that mirrors the surface's guest memory. Unlike Metal on unified memory, a GPU texture cannot alias guest RAM, so the two meet through

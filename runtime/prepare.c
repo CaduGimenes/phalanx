@@ -231,9 +231,6 @@ int stw_prepare_game(const char *game_root, StwPrepLog log, StwPrepStep step, vo
 #if defined(_WIN32)
 #define PY_HOW "Install it with: winget install Python.Python.3.12 (or from python.org, ticking \"Add python.exe to PATH\")"
 #define CC_HOW "Install llvm-mingw (github.com/mstorsjo/llvm-mingw: unpack the ucrt-x86_64 zip and add its bin folder to PATH)"
-#elif defined(__APPLE__)
-#define PY_HOW "Install the command line tools with: xcode-select --install"
-#define CC_HOW "Install the command line tools with: xcode-select --install"
 #else
 #define PY_HOW "Install it with your package manager, e.g. sudo apt install python3 python3-venv (Debian, Ubuntu), sudo dnf install python3 (Fedora), sudo pacman -S python (Arch)"
 #define CC_HOW "Install it with your package manager, e.g. sudo apt install clang (Debian, Ubuntu), sudo dnf install clang (Fedora), sudo pacman -S clang (Arch)"
@@ -297,9 +294,7 @@ int stw_prepare_game(const char *game_root, StwPrepLog log, StwPrepStep step, vo
     snprintf(inc_rt, sizeof inc_rt, "%s/runtime", res); snprintf(inc_b, sizeof inc_b, "%s/build", ws);
     snprintf(f1, sizeof f1, "%s/build/lifted.c", ws); snprintf(f2, sizeof f2, "%s/build/ktable.c", ws);
     snprintf(f3, sizeof f3, "%s/build/libstubs.c", ws); snprintf(f4, sizeof f4, "%s/runtime/gametables.c", res);
-#if defined(__APPLE__)
-    const char *ccargs[] = { cc, "-w", "-ffp-contract=off", "-O1", "-shared", "-undefined", "dynamic_lookup", "-I", inc_rt, "-I", inc_b, "-o", tmp, f1, f2, f3, f4, NULL };
-#elif defined(_WIN32)
+#if defined(_WIN32)
     char implib[1300];                                             /* the program's own symbols (G, mmio_write, k_*, lib_*): its import library ships next to it */
     snprintf(implib, sizeof implib, "%s/stw.lib", res);
     const char *ccargs[] = { cc, "-w", "-ffp-contract=off", "-O1", "-shared", "-I", inc_rt, "-I", inc_b, "-o", tmp, f1, f2, f3, f4, implib, NULL };

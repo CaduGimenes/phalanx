@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG=v1.93.1                                                  # pinned
-# The tag goes in FETCHED_TAG: a file named VERSION would shadow the C++ <version> header on case-insensitive file systems (Windows, macOS).
+# The tag goes in FETCHED_TAG: a file named VERSION would shadow the C++ <version> header on case-insensitive file systems (Windows).
 if [ -f third_party/imgui/imgui.h ] && grep -q "$TAG" third_party/imgui/FETCHED_TAG 2>/dev/null; then echo "third_party/imgui already present"; exit 0; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

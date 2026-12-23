@@ -1,4 +1,4 @@
-/* GLSL -> SPIR-V (glslang) -> SDL_GPUShader, with SPIRV-Cross for Metal. See shader.h. */
+/* GLSL -> SPIR-V (glslang) -> SDL_GPUShader. See shader.h. */
 #include "shader.h"
 #include <glslang/Include/glslang_c_interface.h>
 #include <glslang/Public/resource_limits_c.h>
@@ -6,18 +6,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __APPLE__
-#include <spirv_cross/spirv_cross_c.h>
-#endif
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 SDL_GPUShaderFormat stw_shader_formats(void) {
-#ifdef __APPLE__
-    return SDL_GPU_SHADERFORMAT_MSL;
-#else
     return SDL_GPU_SHADERFORMAT_SPIRV;
-#endif
 }
 
 static void dump_source(const char *what, const char *src) {
@@ -66,46 +59,6 @@ static uint32_t *to_spirv(const char *glsl, glslang_stage_t stage, size_t *nword
     return out;
 }
 
-#ifdef __APPLE__
-/* SPIR-V -> MSL with SDL_GPU's Metal binding model: [[buffer]] = uniform buffers then storage buffers, [[texture]] / [[sampler]] = the
- * sampler slots. The GLSL side uses SDL's SPIR-V sets (vertex: 0 storage, 1 uniform; fragment: 2 samplers, 3 uniform). */
-static char *to_msl(const uint32_t *words, size_t n, SDL_GPUShaderStage stage, StwShaderRes res, const char *what) {
-    spvc_context ctx = NULL;
-    spvc_parsed_ir ir = NULL;
-    spvc_compiler comp = NULL;
-    spvc_compiler_options opts = NULL;
-    const char *src = NULL;
-    char *out = NULL;
-    if (spvc_context_create(&ctx) != SPVC_SUCCESS) return NULL;
-    if (spvc_context_parse_spirv(ctx, words, n, &ir) != SPVC_SUCCESS ||
-        spvc_context_create_compiler(ctx, SPVC_BACKEND_MSL, ir, SPVC_CAPTURE_MODE_TAKE_OWNERSHIP, &comp) != SPVC_SUCCESS) goto done;
-    spvc_compiler_create_compiler_options(comp, &opts);
-    spvc_compiler_options_set_uint(opts, SPVC_COMPILER_OPTION_MSL_VERSION, SPVC_MAKE_MSL_VERSION(2, 1, 0));
-    spvc_compiler_install_compiler_options(comp, opts);
-    SpvExecutionModel em = stage == SDL_GPU_SHADERSTAGE_VERTEX ? SpvExecutionModelVertex : SpvExecutionModelFragment;
-    unsigned set_tex = stage == SDL_GPU_SHADERSTAGE_VERTEX ? 0 : 2, set_ubo = set_tex + 1;
-    for (int i = 0; i < res.uniform_buffers; i++) {
-        spvc_msl_resource_binding b; spvc_msl_resource_binding_init(&b);
-        b.stage = em; b.desc_set = set_ubo; b.binding = i; b.msl_buffer = i;
-        spvc_compiler_msl_add_resource_binding(comp, &b);
-    }
-    for (int i = 0; i < res.storage_buffers; i++) {
-        spvc_msl_resource_binding b; spvc_msl_resource_binding_init(&b);
-        b.stage = em; b.desc_set = set_tex; b.binding = res.samplers + i; b.msl_buffer = res.uniform_buffers + i;
-        spvc_compiler_msl_add_resource_binding(comp, &b);
-    }
-    for (int i = 0; i < res.samplers; i++) {
-        spvc_msl_resource_binding b; spvc_msl_resource_binding_init(&b);
-        b.stage = em; b.desc_set = set_tex; b.binding = i; b.msl_texture = i; b.msl_sampler = i;
-        spvc_compiler_msl_add_resource_binding(comp, &b);
-    }
-    if (spvc_compiler_compile(comp, &src) == SPVC_SUCCESS && src) out = strdup(src);
-    else fprintf(stderr, "stw: %s shader: SPIRV-Cross failed: %s\n", what, spvc_context_get_last_error_string(ctx));
-done:
-    spvc_context_destroy(ctx);
-    return out;
-}
-#endif
 
 SDL_GPUShader *stw_shader_create(SDL_GPUDevice *dev, const char *glsl, SDL_GPUShaderStage stage, StwShaderRes res, const char *what) {
     pthread_mutex_lock(&lock);
@@ -117,17 +70,8 @@ SDL_GPUShader *stw_shader_create(SDL_GPUDevice *dev, const char *glsl, SDL_GPUSh
             .stage = stage, .num_samplers = (Uint32)res.samplers, .num_storage_buffers = (Uint32)res.storage_buffers,
             .num_uniform_buffers = (Uint32)res.uniform_buffers,
         };
-#ifdef __APPLE__
-        char *msl = to_msl(spv, n, stage, res, what);
-        if (msl) {
-            ci.code = (const Uint8 *)msl; ci.code_size = strlen(msl); ci.entrypoint = "main0"; ci.format = SDL_GPU_SHADERFORMAT_MSL;
-            sh = SDL_CreateGPUShader(dev, &ci);
-            free(msl);
-        }
-#else
         ci.code = (const Uint8 *)spv; ci.code_size = n * 4; ci.entrypoint = "main"; ci.format = SDL_GPU_SHADERFORMAT_SPIRV;
         sh = SDL_CreateGPUShader(dev, &ci);
-#endif
         if (!sh) fprintf(stderr, "stw: %s shader rejected by the GPU driver: %s\n", what, SDL_GetError());
         free(spv);
     }

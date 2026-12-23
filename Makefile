@@ -1,4 +1,4 @@
-# Native build (Linux, macOS, Windows via MSYS2/MinGW clang). One renderer for every platform: SDL3 + SDL_GPU (Vulkan, Metal, D3D12).
+# Native build (Linux, Windows via MSYS2/MinGW clang). One renderer for every platform: SDL3 + SDL_GPU (Vulkan, D3D12).
 # Order of events for a fresh checkout:
 #   scripts/fetch_imgui.sh                 fetch Dear ImGui (the launcher UI) into third_party/
 #   scripts/prepare.sh "<your disc>.iso"   extract the disc, analyse default.xbe, translate it to build/lifted.c
@@ -14,23 +14,15 @@ PYTHON ?= .venv/bin/python
 
 ifeq ($(OS),Windows_NT)
   PLAT = windows
-else ifeq ($(shell uname -s),Darwin)
-  PLAT = macos
 else
   PLAT = linux
 endif
 
 SDL_CFLAGS := $(shell pkg-config --cflags sdl3)
 SDL_LIBS   := $(shell pkg-config --libs sdl3)
-# glslang compiles the generated GLSL shaders to SPIR-V at run time; on macOS SPIRV-Cross then turns SPIR-V into MSL.
+# glslang compiles the generated GLSL shaders to SPIR-V at run time.
 SHADER_LIBS := -lglslang -lglslang-default-resource-limits $(shell pkg-config --libs glslang 2>/dev/null) -lSPIRV -lSPIRV-Tools-opt -lSPIRV-Tools
-ifeq ($(PLAT),macos)
-  SHADER_LIBS += -lspirv-cross-c -lspirv-cross-msl -lspirv-cross-glsl -lspirv-cross-core
-  EXPORT   = -Wl,-export_dynamic
-  LIB_EXT  = dylib
-  LIB_LINK = -shared -undefined dynamic_lookup
-  SYS_LIBS = -lpthread
-else ifeq ($(PLAT),linux)
+ifeq ($(PLAT),linux)
   EXPORT   = -rdynamic
   LIB_EXT  = so
   LIB_LINK = -shared -fPIC
@@ -125,9 +117,6 @@ $(BUILD)/lifted.$(LIB_EXT): $(BUILD)/lifted.c $(BUILD)/ktable.c $(BUILD)/libstub
 	$(CC) $(CFLAGS) -O1 -fPIC $(LIB_LINK) -o $@ $(BUILD)/lifted.c $(BUILD)/ktable.c $(BUILD)/libstubs.c runtime/gametables.c
 
 app: $(BUILD)/stw-app
-ifeq ($(PLAT),macos)
-	scripts/make_app.sh
-endif
 
 # Shader generator check (no game needed): the GLSL made from sample NV2A programs must compile with glslang.
 check-shaders:

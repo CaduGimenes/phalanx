@@ -19,11 +19,7 @@
 #else
 #include <unistd.h>
 #define stw_mkdir(p) mkdir((p), 0755)
-#if defined(__APPLE__)
-#define STW_DLL_EXT ".dylib"
-#else
 #define STW_DLL_EXT ".so"
-#endif
 #endif
 
 /* mkdir -p */
@@ -34,11 +30,7 @@ static inline void stw_mkdirs(const char *path) {
     stw_mkdir(p);
 }
 /* creation time of a struct stat (Linux and Windows have none: the last status change stands in) */
-#if defined(__APPLE__)
-#define STW_BIRTHTIME(st) ((st).st_birthtime)
-#else
 #define STW_BIRTHTIME(st) ((st).st_ctime)
-#endif
 /* CPU time of the whole process, in seconds (STW_FPS) */
 #ifdef _WIN32
 #include <windows.h>
