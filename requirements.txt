@@ -1,3 +1,3 @@
-# Dev-time tools only (the game itself needs nothing but macOS + Xcode command line tools).
+# Dev-time tools only.
 capstone>=5.0     # disassembler used by the function finder and the lifter
 unicorn>=2.0      # reference x86 emulator, only for tools/difftest.py

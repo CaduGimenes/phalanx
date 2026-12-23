@@ -3,13 +3,12 @@
 </p>
 
 <p align="center">
-  <b>The original Xbox game, running natively on Linux, macOS and Windows.</b><br>
+  <b>The original Xbox game, running natively on Linux and Windows.</b><br>
   Not an emulator: the game's own code is recompiled on your machine.
 </p>
 
 <p align="center">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-builds-c9a227?style=for-the-badge&logo=linux&logoColor=white">
-  <img alt="macOS" src="https://img.shields.io/badge/macOS-untested-8a8a8a?style=for-the-badge&logo=apple&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-in%20progress-8a8a8a?style=for-the-badge&logo=windows&logoColor=white">
   <img alt="SDL3" src="https://img.shields.io/badge/graphics-SDL__GPU-8a8a8a?style=for-the-badge">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f?style=for-the-badge"></a>
@@ -39,14 +38,13 @@ game's x86 machine code is translated to C once, compiled for your computer, and
 
 Phalanx is a fork of [ze-castro/spartan-total-warrior-recomp](https://github.com/ze-castro/spartan-total-warrior-recomp), which made the game
 run on Apple Silicon Macs with Metal. This fork replaces the macOS-only parts (Metal, Cocoa, CoreAudio, GameController) with **SDL3** and
-**SDL_GPU**, so one code base runs on Vulkan (Linux, Windows) and Metal (macOS). The longer-term goal is **split screen and online co-op**.
+**SDL_GPU** and runs on Linux and Windows; it does not support macOS. The longer-term goal is **split screen and online co-op**.
 
 ## 🚦 Status
 
 | Platform | State |
 | --- | --- |
 | Linux | builds; the launcher runs. Not yet played with the game |
-| macOS | written for (SDL_GPU on Metal through SPIRV-Cross), not yet built |
 | Windows | in progress: the guest memory map still uses POSIX calls |
 
 The upstream project plays through the early game at 55–60 fps on an M-series Mac. Everything here has to be confirmed again on the new
@@ -83,7 +81,7 @@ All keyboard and mouse controls can be changed in the launcher's **Controls** ta
 | Move     | `W` `A` `S` `D` |     | Attack 1     | left click                                                      |
 | Walk     | hold `Shift`    |     | Attack 2     | `Shift` + left click                                            |
 | Jump     | `Space`         |     | Shield       | right click                                                     |
-| Interact | `E`             |     | Rage moves   | `Ctrl` (macOS: `Cmd`) + left click, the same + `Shift`          |
+| Interact | `E`             |     | Rage moves   | `Ctrl` + left click, the same + `Shift`                         |
 | Camera   | mouse           |     | Zoom         | scroll wheel                                                    |
 | Accept   | `Enter`         |     | Pause / back | `Esc`                                                           |
 
@@ -97,7 +95,7 @@ The full list, including controllers, is in [docs/CONTROLS.md](docs/CONTROLS.md)
 
 ## 🛠️ Build from source
 
-You need clang, make, pkg-config, Python 3, SDL 3.2+ and glslang (on macOS also SPIRV-Cross). On Linux the Docker image has all of it:
+You need clang, make, pkg-config, Python 3, SDL 3.2+ and glslang. On Linux the Docker image has all of it:
 
 ```sh
 git clone https://github.com/CaduGimenes/phalanx.git
@@ -110,7 +108,7 @@ docker run --rm -v "$PWD":/src -u $(id -u):$(id -g) stw-build make    # compile 
 
 `make build/stw-app` builds the runtime without any game code: on first run it asks for your disc and prepares the game itself (it needs
 `python3` and `clang` on the `PATH`). Your settings and saves live in the per-user data folder: `~/.local/share/Phalanx/` (Linux),
-`~/Library/Application Support/Phalanx/` (macOS), `%APPDATA%\Phalanx\` (Windows). A folder from the older name
+`%APPDATA%\Phalanx\` (Windows). A folder from the older name
 (`Spartan Total Warrior Recomp`) is moved there automatically.
 
 Details and troubleshooting: [docs/BUILDING.md](docs/BUILDING.md).
@@ -137,8 +135,8 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## 🗺️ Roadmap
 
 - Play-test the SDL_GPU renderer with the game on Linux.
-- Finish the Windows port and build on macOS.
-- Release builds for the three platforms.
+- Finish the Windows port.
+- Release builds for Linux and Windows.
 - A second player: split screen co-op is in, experimental ([COOP.md](docs/COOP.md)); then online co-op.
 
 ## 🐞 Known issues
@@ -156,7 +154,7 @@ Found something? [Open an issue](https://github.com/CaduGimenes/phalanx/issues) 
 
 |                                      |                                                         |
 | ------------------------------------ | ------------------------------------------------------- |
-| [Building](docs/BUILDING.md)         | prepare, build, run, the app bundle                     |
+| [Building](docs/BUILDING.md)         | prepare, build, run, packages                           |
 | [Controls](docs/CONTROLS.md)         | keyboard, mouse, controllers, rebinding                 |
 | [Widescreen](docs/WIDESCREEN.md)     | how 16:9 works and its limits                           |
 | [Co-op](docs/COOP.md)                | two players in a split screen (experimental)            |

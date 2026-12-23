@@ -28,8 +28,8 @@ runtime/*.c, *.m  (the "console")  ───────────────
 | `main.c`, `kernel.c`, `kobj.c`, `kfile.c` | loader, kernel calls (`k_<Export>`), threads, events, timers, DPCs, the NT-path file system, the guest heap |
 | `nv2a.c` | the GPU: MMIO registers, the push-buffer reader thread, objects, kelvin methods, interrupts, flip pacing, vblank |
 | `vsh.c`, `psh.c` | NV2A vertex programs and register combiners translated to GLSL 450 |
-| `shader.c` | GLSL -> SPIR-V at run time (glslang); on macOS SPIR-V -> MSL (SPIRV-Cross) |
-| `gpu_sdl.c` | SDL_GPU renderer (Vulkan, Metal, D3D12): render targets as textures mirrored to guest RAM on demand, depth/stencil, scaling, batching, texture decoding and caching |
+| `shader.c` | GLSL -> SPIR-V at run time (glslang) |
+| `gpu_sdl.c` | SDL_GPU renderer (Vulkan): render targets as textures mirrored to guest RAM on demand, depth/stencil, scaling, batching, texture decoding and caching |
 | `display.c`, `display_sdl.c` | scan-out, the SDL window and presenter (FXAA, sharpening), the video overlay |
 | `launcher.cpp` | the start-up launcher (Dear ImGui) |
 | `audio.c` | DirectSound buffers/streams mixed in software to CoreAudio (Xbox ADPCM decoder included) |

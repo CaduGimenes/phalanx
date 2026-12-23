@@ -1,7 +1,7 @@
 # Controls
 
 Every keyboard and mouse control is an *action* with one binding: a key or a mouse button, optionally with required modifiers
-(Shift, Ctrl, Alt, Super; on macOS Cmd and Option). Edit them in the launcher (*Controls* tab): each action has a drop-down to press a key, choose a mouse button, toggle
+(Shift, Ctrl, Alt, Super). Edit them in the launcher (*Controls* tab): each action has a drop-down to press a key, choose a mouse button, toggle
 required modifiers, clear it or restore its default. When several bindings share a key or button, the one that requires the most modifiers wins:
 that is why Shift + left click is Attack 2 and plain left click stays Attack 1.
 
@@ -14,7 +14,7 @@ that is why Shift + left click is Attack 2 and plain left click stays Attack 1.
 | Attack 1 | left click |
 | Attack 2 | `Shift` + left click |
 | Shield (with attack = shield bash 1; with attack 2 = shield bash 2) | right click |
-| Rage move 1 / 2 | `Ctrl` (macOS: `Cmd`) + left click / the same + `Shift` |
+| Rage move 1 / 2 | `Ctrl` + left click / the same + `Shift` |
 | Roll | shield + jump + arrow key (rolls toward the arrow) |
 | Accept | `Enter` (also sends Start on the title screen and flat menus) |
 | Start button itself | `Shift` + `Enter` |
@@ -34,16 +34,15 @@ Not rebindable: mouse movement turns the camera (left/right only), the scroll wh
 | `F1` / `F2` | previous / next resolution (Original, 720p, 1080p, 1440p, 2160p) |
 | `F3` | frame rate in the window title on/off |
 | `F10` | full screen |
-| `Cmd+Q` (macOS), closing the window | quit |
+| closing the window | quit |
 
-On a Mac the F row sends media functions unless you hold `fn` (or enable *Use F1, F2, etc. keys as standard function keys* in System Settings).
 The mouse is captured while the window has focus and released when you switch away.
 
 Mouse sensitivity is set in the launcher (the slider; 100% is the original 1/30 of full stick per mouse pixel).
 
 ## Game controllers
 
-Any controller macOS supports works (Xbox, DualShock 4, DualSense, Switch Pro, MFi) over USB or Bluetooth, and can be plugged in or removed while the
+Any controller SDL supports works (Xbox, DualShock 4, DualSense, Switch Pro and others) over USB or Bluetooth, and can be plugged in or removed while the
 game runs: the game sees the insertion and removal like on the console. Up to four are used; controller 1 plays and shares port 1 with the keyboard and
 mouse (both work at once: buttons are combined, and for each stick whichever is pushed further wins). Further controllers appear as ports 2-4;
 with two-player co-op on ([COOP.md](COOP.md)), controller 2 plays player 2.

@@ -1,4 +1,4 @@
-/* Compiled together with the generated lifted.c / ktable.c / libstubs.c (into lifted.dylib, or into the program in the developer build). */
+/* Compiled together with the generated lifted.c / ktable.c / libstubs.c (into lifted.so / lifted.dll, or into the program in the developer build). */
 #include "gametables.h"
 extern const KExport KEXPORTS[];
 extern const LibStub LIBSTUBS[];

@@ -137,9 +137,9 @@ static void load_quality(void) {
 
 /* ---- F-keys: F1 / F2 previous / next internal resolution, F3 frame rate in the title, F10 full screen ---- */
 /* The window / taskbar icon (assets/icon.bmp, 256 x 256 with alpha, made from assets/icon.png), built into the program with #embed.
- * macOS takes the app bundle's icon instead, and compilers without #embed (Apple clang today) skip it. */
+ * Compilers without #embed skip it. */
 static void set_window_icon(SDL_Window *w) {
-#if !defined(__APPLE__) && defined(__has_embed)
+#if defined(__has_embed)
 #if __has_embed("../assets/icon.bmp")
     static const unsigned char bmp[] = {
 #embed "../assets/icon.bmp"

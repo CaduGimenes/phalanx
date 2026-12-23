@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the game-free Linux release: build/dist/Phalanx-<version>-linux-<arch>.tar.gz (the Linux counterpart of make_app.sh).
+# Builds the game-free Linux release: build/dist/Phalanx-<version>-linux-<arch>.tar.gz.
 #
 # The package holds the runtime only (make build/stw-app) plus what its first run needs to prepare the game from the user's own
 # disc: the translator (tools/), the runtime sources/headers/data it compiles against, the XbSymbolDatabase signatures and a capstone
